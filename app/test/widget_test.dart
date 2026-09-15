@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:damgobom/library.dart';
+import 'package:damgobom/ui/app.dart';
+
+import 'library_test.dart' show MemoryStore;
+
+void main() {
+  Future<Library> launch(WidgetTester tester, {bool samples = false}) async {
+    final library = Library(MemoryStore());
+    await library.load();
+    if (samples) await library.addSamples();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(DamgobomApp(library: library));
+    await tester.pumpAndSettle();
+    return library;
+  }
+
+  testWidgets(
+    'add a real link, search by memo, open details without summarizing',
+    (tester) async {
+      final library = await launch(tester);
+      await tester.tap(find.byKey(const Key('add-link')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('url-field')),
+        'https://example.com/article',
+      );
+      await tester.enterText(find.byKey(const Key('title-field')), '나중에 읽을 글');
+      await tester.enterText(find.byKey(const Key('note-field')), '주말에 다시 보기');
+      await tester.ensureVisible(find.byKey(const Key('save-link')));
+      await tester.tap(find.byKey(const Key('save-link')));
+      await tester.pumpAndSettle();
+      expect(library.links.single.hasSummary, isFalse);
+      await tester.tap(find.text('검색'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('search-field')), '주말');
+      await tester.pumpAndSettle();
+      expect(find.text('나중에 읽을 글'), findsOneWidget);
+      await tester.tap(find.text('나중에 읽을 글'));
+      await tester.pumpAndSettle();
+      expect(library.links.single.hasSummary, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'demo summary requires confirmation and preserves other samples',
+    (tester) async {
+      final library = await launch(tester, samples: true);
+      final title = find.text(library.links.first.title);
+      await tester.scrollUntilVisible(
+        title,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await Scrollable.ensureVisible(tester.element(title), alignment: 0.4);
+      await tester.pumpAndSettle();
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('AI 요약 체험'));
+      await tester.tap(find.text('AI 요약 체험'));
+      await tester.pumpAndSettle();
+      expect(library.links.every((e) => !e.hasSummary), isTrue);
+      await tester.tap(find.text('데모 요약 실행'));
+      await tester.pumpAndSettle();
+      expect(library.links.where((e) => e.hasSummary), hasLength(1));
+      expect(find.text('데모 요약 · 실제 AI 결과 아님'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('large text on small phone and settings do not overflow', (
+    tester,
+  ) async {
+    await launch(tester);
+    tester.view.physicalSize = const Size(320, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('설정'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final toggle = find.byType(Switch);
+    expect(toggle, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

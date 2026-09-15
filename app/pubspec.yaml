@@ -1,5 +1,5 @@
 name: damgobom
-description: "담고봄 Flutter 앱 개발용 기본 프로젝트."
+description: "담고봄 링크 보관함 초안."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -7,8 +7,14 @@ environment:
   sdk: ^3.13.3
 
 dependencies:
+  cupertino_icons: ^1.0.9
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  path_provider: ^2.1.6
+  url_launcher: ^6.3.2
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -17,3 +23,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: NotoSansKR
+      fonts:
+        - asset: assets/fonts/NotoSansKR.ttf

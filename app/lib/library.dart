@@ -1,0 +1,286 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import 'samples.dart';
+import 'storage/store.dart';
+
+Uri validateUrl(String value) {
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null ||
+      !['https', 'http'].contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      RegExp(r'\s').hasMatch(value.trim())) {
+    throw const FormatException('http:// 또는 https://로 시작하는 링크를 입력해 주세요.');
+  }
+  return uri;
+}
+
+String? youtubeId(Uri uri) {
+  final host = uri.host.toLowerCase();
+  String? id;
+  if (host == 'youtu.be') {
+    id = uri.pathSegments.firstOrNull;
+  } else if ([
+    'youtube.com',
+    'www.youtube.com',
+    'm.youtube.com',
+  ].contains(host)) {
+    if (uri.path == '/watch') id = uri.queryParameters['v'];
+    if (uri.pathSegments.length == 2 &&
+        ['shorts', 'embed', 'live'].contains(uri.pathSegments.first)) {
+      id = uri.pathSegments[1];
+    }
+  }
+  return id != null && RegExp(r'^[\w-]{11}$').hasMatch(id) ? id : null;
+}
+
+String canonicalUrl(String value) {
+  final uri = validateUrl(value);
+  final videoId = youtubeId(uri);
+  if (videoId != null) return 'youtube:$videoId';
+  // Query parameters and fragments may identify different content.
+  return uri
+      .replace(
+        host: uri.host.toLowerCase(),
+        path: uri.path.isEmpty ? '/' : uri.path,
+      )
+      .toString();
+}
+
+class SavedLink {
+  const SavedLink({
+    required this.id,
+    required this.url,
+    required this.title,
+    required this.createdAt,
+    this.note = '',
+    this.reviewed = false,
+    this.sampleKey,
+    this.summary = const [],
+    this.tags = const [],
+  });
+  final String id, url, title, note;
+  final DateTime createdAt;
+  final bool reviewed;
+  final String? sampleKey;
+  final List<String> summary, tags;
+  Sample? get sample => sampleFor(sampleKey);
+  bool get isVideo => sample?.video ?? youtubeId(Uri.parse(url)) != null;
+  bool get hasSummary => summary.isNotEmpty;
+  String get source => sample != null
+      ? (isVideo ? '샘플 영상' : '샘플 아티클')
+      : Uri.parse(url).host.replaceFirst('www.', '');
+  SavedLink copyWith({
+    String? title,
+    String? note,
+    bool? reviewed,
+    List<String>? summary,
+    List<String>? tags,
+  }) => SavedLink(
+    id: id,
+    url: url,
+    title: title ?? this.title,
+    createdAt: createdAt,
+    note: note ?? this.note,
+    reviewed: reviewed ?? this.reviewed,
+    sampleKey: sampleKey,
+    summary: summary ?? this.summary,
+    tags: tags ?? this.tags,
+  );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'url': url,
+    'title': title,
+    'createdAt': createdAt.toIso8601String(),
+    'note': note,
+    'reviewed': reviewed,
+    'sampleKey': sampleKey,
+    'summary': summary,
+    'tags': tags,
+  };
+  factory SavedLink.fromJson(Map<String, dynamic> json) {
+    validateUrl(json['url'] as String);
+    return SavedLink(
+      id: json['id'] as String,
+      url: json['url'] as String,
+      title: json['title'] as String,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      note: json['note'] as String,
+      reviewed: json['reviewed'] as bool,
+      sampleKey: json['sampleKey'] as String?,
+      summary: List<String>.unmodifiable(json['summary'] as List),
+      tags: List<String>.unmodifiable(json['tags'] as List),
+    );
+  }
+}
+
+class AddResult {
+  const AddResult(this.link, this.duplicate);
+  final SavedLink? link;
+  final bool duplicate;
+}
+
+class Library extends ChangeNotifier {
+  Library(this.storage);
+  final LocalStore storage;
+  List<SavedLink> _links = [];
+  List<SavedLink> get links => List.unmodifiable(_links);
+  Set<String> _imported = {};
+  bool _reminder = true;
+  bool get reminder => _reminder;
+  bool loaded = false;
+  Future<void> _pending = Future.value();
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final next = _pending.then((_) {
+      if (!loaded) throw StateError('보관함을 먼저 불러와 주세요.');
+      return operation();
+    });
+    _pending = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+
+  Future<void> load() async {
+    if (loaded) return;
+    final raw = await storage.read();
+    if (raw == null) {
+      await _commit([], true, {});
+    } else {
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      if (json['version'] != 1) {
+        throw const FormatException('지원하지 않는 저장 형식입니다.');
+      }
+      final parsed = (json['links'] as List)
+          .map((e) => SavedLink.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final reminder = json['reminder'] as bool;
+      final imported = Set<String>.from(json['imported'] as List);
+      _links = parsed;
+      _reminder = reminder;
+      _imported = imported;
+    }
+    loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _commit(
+    List<SavedLink> links,
+    bool reminder,
+    Set<String> imported,
+  ) async {
+    final ordered = List<SavedLink>.of(links)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await storage.write(
+      jsonEncode({
+        'version': 1,
+        'reminder': reminder,
+        'imported': imported.toList(),
+        'links': ordered.map((e) => e.toJson()).toList(),
+      }),
+    );
+    _links = ordered;
+    _reminder = reminder;
+    _imported = imported;
+    notifyListeners();
+  }
+
+  SavedLink? find(String id) {
+    for (final link in _links) {
+      if (link.id == id) return link;
+    }
+    return null;
+  }
+
+  Future<AddResult> add(
+    String url, {
+    String title = '',
+    String note = '',
+    String? requestId,
+    DateTime? createdAt,
+  }) => _serialize(() async {
+    final key = canonicalUrl(url);
+    if (requestId != null && _imported.contains(requestId)) {
+      return const AddResult(null, true);
+    }
+    final imported = {..._imported, ?requestId};
+    for (final link in _links) {
+      if (canonicalUrl(link.url) == key) {
+        if (requestId != null) await _commit(_links, _reminder, imported);
+        return AddResult(link, true);
+      }
+    }
+    final link = SavedLink(
+      id: '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}',
+      url: url.trim(),
+      title: title.trim().isEmpty ? validateUrl(url).host : title.trim(),
+      note: note.trim(),
+      createdAt: createdAt ?? DateTime.now(),
+    );
+    await _commit([link, ..._links], _reminder, imported);
+    return AddResult(link, false);
+  });
+  Future<void> addSamples() => _serialize(() async {
+    final existing = _links.map((e) => e.sampleKey).toSet();
+    await _commit(
+      [
+        ..._links,
+        for (final sample in samples)
+          if (!existing.contains(sample.key))
+            SavedLink(
+              id: 'sample-${sample.key}',
+              url: 'https://example.com/damgobom-demo/${sample.key}',
+              title: sample.title,
+              sampleKey: sample.key,
+              createdAt: DateTime.now(),
+            ),
+      ],
+      _reminder,
+      _imported,
+    );
+  });
+  Future<void> update(
+    String id, {
+    String? title,
+    String? note,
+    bool? reviewed,
+  }) => _serialize(() async {
+    await _commit(
+      [
+        for (final link in _links)
+          if (link.id == id)
+            link.copyWith(title: title, note: note, reviewed: reviewed)
+          else
+            link,
+      ],
+      _reminder,
+      _imported,
+    );
+  });
+  Future<void> summarizeDemo(String id) => _serialize(() async {
+    final link = find(id);
+    if (link == null) throw StateError('삭제된 링크입니다.');
+    if (link.hasSummary) return;
+    final sample = link.sample;
+    if (sample == null) throw StateError('외부 링크의 실제 AI 요약은 아직 연결되지 않았습니다.');
+    await _commit(
+      [
+        for (final entry in _links)
+          if (entry.id == id)
+            entry.copyWith(summary: sample.points, tags: sample.tags)
+          else
+            entry,
+      ],
+      _reminder,
+      _imported,
+    );
+  });
+  Future<void> delete(String id) => _serialize(
+    () =>
+        _commit(_links.where((e) => e.id != id).toList(), _reminder, _imported),
+  );
+  Future<void> setReminder(bool value) =>
+      _serialize(() => _commit(_links, value, _imported));
+}

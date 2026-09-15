@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
+if [[ ! -x .venv/bin/python ]]; then
+  echo "먼저 python3 -m venv .venv 로 가상환경을 만들어 주세요." >&2
+  exit 1
+fi
+./scripts/flutterw build web --release --no-web-resources-cdn
+echo "담고봄 미리보기: http://127.0.0.1:4173 (종료: Ctrl+C)"
+exec .venv/bin/python -m http.server 4173 --bind 127.0.0.1 --directory app/build/web
