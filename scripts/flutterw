@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PUB_CACHE="$PROJECT_ROOT/.tools/pub-cache"
+export FLUTTER_SUPPRESS_ANALYTICS=true
+
+if [[ ! -x "$PROJECT_ROOT/.tools/flutter/bin/flutter" ]]; then
+  echo "Flutter SDK가 없습니다. docs/10-prototype.md의 설치 방법을 확인하세요." >&2
+  exit 1
+fi
+
+cd "$PROJECT_ROOT/app"
+exec "$PROJECT_ROOT/.tools/flutter/bin/flutter" "$@"
