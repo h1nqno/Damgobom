@@ -17,6 +17,7 @@
 - [초안 테스트 순서](docs/10-prototype.md)
 - [Xcode·iPhone 실기기 테스트 가이드](docs/11-xcode-testing-guide.md)
 - [제품 기획과 개발 명세](docs/README.md)
+- [원래 취지를 유지하는 수익화 검토](docs/16-core-product-monetization-options.md)
 - [Flutter 앱](app/)
 
 Flutter 명령은 ./scripts/flutterw, Python 명령은 .venv/bin/python을 사용합니다.
