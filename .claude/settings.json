@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./scripts/flutterw analyze:*)",
+      "Bash(./scripts/flutterw test:*)",
+      "Bash(./scripts/flutterw pub get:*)",
+      "Bash(./scripts/flutterw build web:*)",
+      "Bash(.venv/bin/python docs/cost_model.py:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}
