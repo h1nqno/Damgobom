@@ -54,6 +54,9 @@ class _LibraryShellState extends State<LibraryShell>
   bool syncing = false, reminderBusy = false;
   Future<void> reminderWork = Future.value();
   final libraryHeader = GlobalKey();
+  // Launch splash: drawn on the first frame to match the iOS launch screen,
+  // then faded out once the library is ready.
+  bool revealed = false, splashGone = false;
   Library get library => widget.library;
   @override
   void initState() {
@@ -88,11 +91,24 @@ class _LibraryShellState extends State<LibraryShell>
       await library.load();
       if (!mounted) return;
       setState(() => loadError = null);
+      reveal();
       await sync();
       await refreshReminder();
     } catch (e) {
       if (mounted) setState(() => loadError = e);
+      reveal();
     }
+  }
+
+  void reveal() {
+    if (revealed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        revealed = true;
+        splashGone = MediaQuery.disableAnimationsOf(context);
+      });
+    });
   }
 
   @override
@@ -202,6 +218,40 @@ class _LibraryShellState extends State<LibraryShell>
 
   @override
   Widget build(BuildContext context) {
+    final page = content();
+    if (splashGone) return page;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        page,
+        IgnorePointer(
+          ignoring: revealed,
+          child: AnimatedOpacity(
+            opacity: revealed ? 0 : 1,
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeOutCubic,
+            onEnd: () => setState(() => splashGone = true),
+            child: ColoredBox(
+              color: cream,
+              child: Center(
+                child: AnimatedScale(
+                  scale: revealed ? 1.08 : 1,
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.easeOutCubic,
+                  child: Semantics(
+                    label: '담고봄 불러오는 중',
+                    child: const BrandMark(size: 96),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget content() {
     if (loadError != null) {
       return Scaffold(
         body: Center(
@@ -229,9 +279,7 @@ class _LibraryShellState extends State<LibraryShell>
         ),
       );
     }
-    if (!library.loaded) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
+    if (!library.loaded) return const Scaffold(); // Covered by the splash.
     final wide = MediaQuery.sizeOf(context).width >= 920;
     final body = tab == 2 ? settings() : collection(search: tab == 1);
     return Scaffold(

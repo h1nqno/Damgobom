@@ -71,6 +71,17 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('launch splash covers the first frame, then fades away', (
+    tester,
+  ) async {
+    final library = Library(MemoryStore());
+    await tester.pumpWidget(DamgobomApp(library: library));
+    expect(find.bySemanticsLabel('담고봄 불러오는 중'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('담고봄 불러오는 중'), findsNothing);
+    expect(find.byKey(const Key('add-link')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('unread banner scrolls to the library and filters unread', (
     tester,
   ) async {

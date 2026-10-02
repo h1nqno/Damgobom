@@ -7,6 +7,7 @@ const green = Color(0xFF35634C);
 const muted = Color(0xFF647168);
 const paper = Color(0xFFF7F8F2);
 const line = Color(0xFFE3E8DF);
+const cream = Color(0xFFF2F5DF); // Logo bookmark and launch background.
 
 ThemeData appTheme() {
   final scheme =
@@ -101,27 +102,32 @@ class Pill extends StatelessWidget {
   );
 }
 
+// Logo tile. The iOS launch image and app icon are rendered from it
+// (tool/render_brand_images_test.dart) so they stay identical.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 34});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: green,
+      borderRadius: BorderRadius.circular(size * 11 / 34),
+    ),
+    child: Icon(Icons.bookmark_rounded, color: cream, size: size * 24 / 34),
+  );
+}
+
 class Brand extends StatelessWidget {
   const Brand({super.key});
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => const Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: green,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: const Icon(
-          Icons.bookmark_rounded,
-          color: Color(0xFFF2F5DF),
-          size: 24,
-        ),
-      ),
-      const SizedBox(width: 9),
-      const Text(
+      BrandMark(),
+      SizedBox(width: 9),
+      Text(
         '담고봄',
         style: TextStyle(
           fontSize: 23,
