@@ -83,9 +83,11 @@ iPhone 공유 버튼으로 웹 링크·YouTube 영상을 저장하고, 앱에서
 ./scripts/preview                   # 웹 release 빌드 후 http://127.0.0.1:4173 서빙
 .venv/bin/python docs/cost_model.py --format markdown   # 이전 원가 계산
 node scripts/browser_smoke.cjs      # preview 실행 중 브라우저 조작 검사 (.tools/browser의 Playwright, 기본 Whale)
+.venv/bin/python scripts/g0_youtube.py run|report   # G0 YouTube 요약 실측 (google-genai, .env의 GEMINI_API_KEY)
 ```
 
 - `scripts/flutterw`는 `PUB_CACHE=.tools/pub-cache`를 설정하고 `app/`으로 이동해 실행한다. 경로 인자는 `app/` 기준이다.
+- `.env`(API 키)는 열거나 출력하지 않는다. 존재 여부만 확인한다.
 - `.tools/`, `.venv/`, `app/build/`는 git 제외 로컬 도구·산출물이다. 수정·검색 대상이 아니다.
 - iOS 빌드·실기기 절차는 `docs/11-xcode-testing-guide.md`. 이 Mac에는 Xcode 27.0이 설치되어 있고 시뮬레이터 빌드·Safari 공유 저장까지 확인했다. 실기기는 미검증.
 - 시뮬레이터 빌드: `./scripts/flutterw build ios --simulator --debug` (산출물 `app/build/ios/iphonesimulator/Runner.app`). Debug 앱은 첫 화면까지 수 초 흰 화면. Safari 공유 시트는 별도 프로세스라 시뮬레이터 스크린샷에 잡히지 않을 수 있다. App Group 확인: `xcrun simctl get_app_container <기기> com.example.damgobom groups`.

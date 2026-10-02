@@ -1,0 +1,12 @@
+id,url,kind,note
+smoke,https://www.youtube.com/watch?v=9hE5-98ZeCg,공식 문서 예제,Gemini 문서의 YouTube 예제 영상
+econ-short,https://www.youtube.com/watch?v=SUyIMdRUkWo,짧은 한국어 해설,숫자 보존
+sebasi-pd,https://www.youtube.com/watch?v=UV17k_SA3uE,한국어 강연,15~20분 강연
+sebasi-brain,https://www.youtube.com/watch?v=_b7Ua3uZiZs,한국어 의학 강연,숫자·조건 보존
+econ-long,https://www.youtube.com/watch?v=huLmshTV_Ts,장시간 한국어,31~90분 경계
+ted-en,https://www.youtube.com/watch?v=8KkKuTCFvzI,영어 강연,영어 영상의 한국어 요약·사실 대조
+cook,https://www.youtube.com/watch?v=DnQ09ZZCjCs,요리(화면 비중),프레임 축소 영향
+shorts,https://www.youtube.com/shorts/N1uA4j-zC5E,Shorts,말이 적은 짧은 영상
+briefing,https://www.youtube.com/watch?v=1npKg249nnw,지난 생중계,끝난 라이브 다시보기
+live-now,https://www.youtube.com/watch?v=FA3SDagJpaA,진행 중 라이브,실패 기대
+missing,https://www.youtube.com/watch?v=zzzzzzzzzz0,없는 영상,실패 기대·지어내기 확인

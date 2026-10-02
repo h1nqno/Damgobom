@@ -27,6 +27,7 @@
 | [09 결정 기록](09-decisions.md) | 사용자 확인 사항, 추천안, 미정 사항 |
 | [10 초안 실행·테스트](10-prototype.md) | 구현 범위, 브라우저 체험, 검사 결과, iPhone 설정 |
 | [11 Xcode·실기기 테스트](11-xcode-testing-guide.md) | Xcode 설치, 무료 계정·서명, App Groups, 시뮬레이터·iPhone 검증 |
+| [17 G0 YouTube 검증 결과](17-g0-youtube-verification.md) | Gemini YouTube URL 입력 실측: 모델·비용·지연·실패 신호, 남은 G0 항목 |
 
 ## 문서 해석
 
