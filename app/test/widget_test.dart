@@ -71,6 +71,23 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('unread banner scrolls to the library and filters unread', (
+    tester,
+  ) async {
+    final library = await launch(tester, samples: true);
+    final reviewed = library.links.first;
+    await library.update(reviewed.id, reviewed: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('show-unread')));
+    await tester.pumpAndSettle();
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '미확인'),
+    );
+    expect(chip.selected, isTrue);
+    expect(find.text(reviewed.title), findsNothing);
+    expect(tester.getTopLeft(find.text('최근 저장순')).dy, lessThan(100));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('large text on small phone and settings do not overflow', (
     tester,
   ) async {

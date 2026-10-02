@@ -53,6 +53,7 @@ class _LibraryShellState extends State<LibraryShell>
   Object? loadError;
   bool syncing = false, reminderBusy = false;
   Future<void> reminderWork = Future.value();
+  final libraryHeader = GlobalKey();
   Library get library => widget.library;
   @override
   void initState() {
@@ -145,6 +146,19 @@ class _LibraryShellState extends State<LibraryShell>
     } catch (e) {
       if (mounted) notice(context, failure(e));
     }
+  }
+
+  void showUnread() {
+    setState(() => filter = '미확인');
+    final target = libraryHeader.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> add() async {
@@ -386,9 +400,11 @@ class _LibraryShellState extends State<LibraryShell>
                   _IntroCard(
                     count: library.links.where((e) => !e.reviewed).length,
                     onAdd: add,
+                    onShowUnread: showUnread,
                   ),
                   const SizedBox(height: 24),
                   Wrap(
+                    key: libraryHeader,
                     spacing: 18,
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -596,9 +612,13 @@ class _LibraryShellState extends State<LibraryShell>
 }
 
 class _IntroCard extends StatelessWidget {
-  const _IntroCard({required this.count, required this.onAdd});
+  const _IntroCard({
+    required this.count,
+    required this.onAdd,
+    required this.onShowUnread,
+  });
   final int count;
-  final VoidCallback onAdd;
+  final VoidCallback onAdd, onShowUnread;
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
@@ -610,22 +630,68 @@ class _IntroCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Icon(Icons.bookmark_added_outlined, size: 20, color: green),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                count == 0 ? '가볍게 담아 두세요' : '아직 펼쳐 보지 않은 발견 $count개',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: green,
+        if (count == 0)
+          const Row(
+            children: [
+              Icon(Icons.bookmark_added_outlined, size: 20, color: green),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '가볍게 담아 두세요',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: green,
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
+          // Only a chevron marks the line as tappable so it does not
+          // compete with the primary "링크 추가" button. No press highlight.
+          Semantics(
+            button: true,
+            child: GestureDetector(
+              key: const Key('show-unread'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onShowUnread,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.bookmark_added_outlined,
+                      size: 20,
+                      color: green,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '아직 펼쳐 보지 않은 발견 $count개',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -.4,
+                          color: green,
+                        ),
+                      ),
+                    ),
+                    // The glyph has built-in side bearing; pull it closer.
+                    Transform.translate(
+                      offset: const Offset(-3, 0),
+                      child: const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: green,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
         const SizedBox(height: 12),
         const Text(
           '저장은 간편하게.\n요약은 내가 고른 것만.',
