@@ -1138,49 +1138,27 @@ class DetailPage extends StatelessWidget {
   final Library library;
   Future<void> summarize(BuildContext context, SavedLink link) async {
     if (link.sample == null) {
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('실제 AI 요약은 준비 중이에요'),
-          content: const Text(
-            '외부 링크의 내용을 읽는 AI는 아직 연결하지 않았어요. 보관함의 샘플 자료에서 요약 흐름을 먼저 체험해 보세요.',
-          ),
-          actions: [
-            Pressable(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('확인'),
-              ),
-            ),
-          ],
-        ),
+      await confirm(
+        context,
+        title: '실제 AI 요약은 준비 중이에요',
+        message:
+            '외부 링크의 내용을 읽는 AI는 아직 연결하지 않았어요.\n'
+            '보관함의 샘플 자료에서 요약 흐름을 먼저 체험해 보세요.',
+        confirmLabel: '확인',
+        cancelLabel: null,
       );
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('이 샘플을 요약해 볼까요?'),
-        content: const Text(
-          '체험용 원문에 맞춰 미리 작성한 요약과 태그를 보여 드려요. 실제 AI 호출이나 비용은 발생하지 않아요.',
-        ),
-        actions: [
-          Pressable(
-            child: TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('다음에'),
-            ),
-          ),
-          Pressable(
-            child: FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('데모 요약 실행'),
-            ),
-          ),
-        ],
-      ),
+    final confirmed = await confirm(
+      context,
+      title: '이 샘플을 요약해 볼까요?',
+      message:
+          '체험용 원문에 맞춰 미리 작성한 요약과 태그를 보여 드려요.\n'
+          '실제 AI 호출이나 비용은 발생하지 않아요.',
+      confirmLabel: '데모 요약 실행',
+      cancelLabel: '다음에',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
     try {
       await library.summarizeDemo(id);
       if (context.mounted) notice(context, '데모 요약을 저장했어요.');
@@ -1277,24 +1255,15 @@ class DetailPage extends StatelessWidget {
                       tooltip: '삭제',
                       icon: const Icon(Icons.delete_outline_rounded),
                       onPressed: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text('보관함에서 삭제할까요?'),
-                            content: const Text('저장된 메모와 요약도 함께 삭제돼요.'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: const Text('유지하기'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: const Text('삭제하기'),
-                              ),
-                            ],
-                          ),
+                        final confirmed = await confirm(
+                          context,
+                          title: '보관함에서 삭제할까요?',
+                          message: '저장된 메모와 요약도 함께 삭제돼요.',
+                          confirmLabel: '삭제하기',
+                          cancelLabel: '유지하기',
+                          destructive: true,
                         );
-                        if (confirmed == true) {
+                        if (confirmed) {
                           try {
                             await library.delete(id);
                             if (context.mounted) Navigator.pop(context);

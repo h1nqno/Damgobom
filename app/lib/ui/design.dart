@@ -122,13 +122,15 @@ class _PressableState extends State<Pressable> {
   );
 }
 
-// App-styled confirmation dialog. Returns true only when confirmed.
+// App-styled dialog. Returns true only when confirmed. A null [cancelLabel]
+// shows a single button (notice); [destructive] colors the confirm button red.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String message,
   required String confirmLabel,
-  String cancelLabel = '취소',
+  String? cancelLabel = '취소',
+  bool destructive = false,
 }) async {
   const label = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
@@ -172,23 +174,25 @@ Future<bool> confirm(
               const SizedBox(height: 24),
               Row(
                 children: [
-                  Expanded(
-                    child: Pressable(
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          padding: EdgeInsets.zero,
-                          backgroundColor: const Color(0xFFF0F3EB),
-                          foregroundColor: ink,
-                          textStyle: label,
-                          shape: shape,
+                  if (cancelLabel != null) ...[
+                    Expanded(
+                      child: Pressable(
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: EdgeInsets.zero,
+                            backgroundColor: const Color(0xFFF0F3EB),
+                            foregroundColor: ink,
+                            textStyle: label,
+                            shape: shape,
+                          ),
+                          child: Text(cancelLabel),
                         ),
-                        child: Text(cancelLabel),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Pressable(
                       child: FilledButton(
@@ -196,6 +200,9 @@ Future<bool> confirm(
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 48),
                           padding: EdgeInsets.zero,
+                          backgroundColor: destructive
+                              ? const Color(0xFFC4473B)
+                              : null,
                           textStyle: label,
                           shape: shape,
                         ),
