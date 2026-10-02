@@ -1,6 +1,6 @@
 # Flutter 초안과 테스트 방법
 
-갱신일: 2026-09-15 · 버전: 0.1.0 · **로컬 사용 흐름을 확인하는 초안**
+갱신일: 2026-10-02 · 버전: 0.1.0 · **로컬 사용 흐름을 확인하는 초안**
 
 ## 바로 실행하기
 
@@ -27,7 +27,7 @@ preview는 Flutter 웹 빌드 후 **프로젝트의 .venv/bin/python**으로 로
 | 중복 | 같은 웹 URL과 동일 YouTube 영상 ID의 기존 항목·메모 유지 |
 | 요약 체험 | 샘플 선택 → 실행 확인 → 미리 작성한 요약·태그 저장. 다른 항목은 변하지 않음 |
 | 설정 | 주간 알림 기본 켜짐, 끈 값 보존. 샘플 추가 |
-| iOS 공유 | Swift 확장·App Group 파일 저장·Flutter 반영 코드와 Xcode 타깃 연결. **실기기 검증 전** |
+| iOS 공유 | Swift 확장·App Group 파일 저장·Flutter 반영 코드와 Xcode 타깃 연결. 시뮬레이터 Safari 공유 확인. **실기기 검증 전** |
 | iOS 알림 | 미확인 항목·앱 설정·OS 권한을 확인하는 주간 로컬 알림 코드. **실기기 검증 전** |
 
 영상 필터는 현재 YouTube 링크와 영상 형식의 샘플을 구분한다. 자동 메타데이터 조회는 하지 않으며 외부 링크의 제목을 생략하면 도메인을 표시한다.
@@ -65,7 +65,7 @@ preview는 Flutter 웹 빌드 후 **프로젝트의 .venv/bin/python**으로 로
 
 Xcode 설치부터 무료 Apple 계정·서명·App Groups 설정, 시뮬레이터와 실제 iPhone 실행까지는 [Xcode 테스트 가이드](11-xcode-testing-guide.md)를 따른다.
 
-현재까지 완료한 것은 Swift 구문과 Xcode 프로젝트 구조 검사다. 이 Mac에는 전체 Xcode가 없어 iOS 컴파일·실기기 실행은 검증 전이다. App Groups를 유지한 채 Runner와 ShareExtension을 같은 팀·그룹으로 설정해야 공유 저장을 검사할 수 있다.
+2026-10-02에 Xcode 27.0으로 iOS 시뮬레이터 Debug 빌드·실행과 Safari 공유 저장을 확인했다(아래 결과 참고). 실기기 서명·실행, YouTube 앱 공유, 주간 알림 발송은 검증 전이다. App Groups를 유지한 채 Runner와 ShareExtension을 같은 팀·그룹으로 설정해야 공유 저장을 검사할 수 있다.
 
 주간 알림은 기기 현지 시각 일요일 오후 8시의 임시 기본값이다. 실제 발송·알림 탭·취소 검증 순서와 제한도 위 가이드에 정리했다.
 
@@ -99,6 +99,8 @@ CHROME_EXECUTABLE='/Applications/Whale.app/Contents/MacOS/Whale' \
 - 같은 데이터 테스트를 Whale/Chromium 웹 런타임에서 실행: **14개 통과**. 웹의 32비트 shift 차이로 생긴 ID 생성 오류를 발견해 수정했다.
 - 웹 release 빌드 통과. 글꼴·CanvasKit을 로컬 번들로 제공한다.
 - Swift 소스 구문 파싱, plist 구문, Xcode 타깃 의존성·공유 소스·확장 embed 순서 검사 통과. **UIKit 타입 검사나 iOS 컴파일 성공을 뜻하지 않는다.**
+- iOS 시뮬레이터(2026-10-02, Xcode 27.0, iPhone 17 / iOS 27.0): `./scripts/flutterw build ios --simulator --debug` 통과. SwiftPM으로 플러그인을 해결해 CocoaPods 없이 빌드됐고 ShareExtension.appex가 Runner.app에 포함됐다. 앱 실행, Safari → 공유 → 담고봄 저장 → 앱 실행 시 보관함 반영(‘저장됨 · 요약 안 함’, 제목·메모 유지) → App Group outbox 정리, 앱 종료·재실행 후 유지까지 확인했다. 공유 확장 화면 조작은 사용자가 직접 수행했다.
+- 시뮬레이터 결과는 실기기 서명·App Group 프로비저닝, YouTube 앱 공유, 알림 발송·권한 검증을 대체하지 않는다. Debug 빌드는 첫 화면까지 수 초간 흰 화면이 보인다.
 - PRD의 전체 QA 33개와 콘텐츠 품질 검증을 완료한 것은 아니다.
 
 실제 Whale 브라우저에서 모바일·데스크톱 화면, 링크 저장·중복·검색·새로고침 보존·알림 설정 보존·샘플 요약 확인·확인 상태를 검사했다. 검사 중 외부 사이트 요청과 JavaScript 페이지 오류는 없었다.
