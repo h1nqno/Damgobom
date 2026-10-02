@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../library.dart';
 import '../platform_bridge.dart';
 import 'design.dart';
+import 'onboarding.dart';
 
 class DamgobomApp extends StatelessWidget {
   const DamgobomApp({
@@ -57,6 +58,8 @@ class _LibraryShellState extends State<LibraryShell>
   // Launch splash: drawn on the first frame to match the iOS launch screen,
   // then faded out once the library is ready.
   bool revealed = false, splashGone = false;
+  // First-run start screen, shown over the library until a choice is made.
+  bool onboarding = false;
   Library get library => widget.library;
   @override
   void initState() {
@@ -90,7 +93,10 @@ class _LibraryShellState extends State<LibraryShell>
     try {
       await library.load();
       if (!mounted) return;
-      setState(() => loadError = null);
+      setState(() {
+        loadError = null;
+        onboarding = library.account == null;
+      });
       reveal();
       await sync();
       await refreshReminder();
@@ -100,13 +106,24 @@ class _LibraryShellState extends State<LibraryShell>
     }
   }
 
+  Future<bool> chooseGuest() async {
+    try {
+      await library.continueAsGuest();
+      return true;
+    } catch (e) {
+      if (mounted) notice(context, failure(e));
+      return false;
+    }
+  }
+
   void reveal() {
     if (revealed) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() {
         revealed = true;
-        splashGone = MediaQuery.disableAnimationsOf(context);
+        // Onboarding starts from the same frame, so it replaces the splash.
+        splashGone = onboarding || MediaQuery.disableAnimationsOf(context);
       });
     });
   }
@@ -218,35 +235,40 @@ class _LibraryShellState extends State<LibraryShell>
 
   @override
   Widget build(BuildContext context) {
-    final page = content();
-    if (splashGone) return page;
+    // A stable Stack keeps the library page mounted across the overlays.
     return Stack(
       fit: StackFit.expand,
       children: [
-        page,
-        IgnorePointer(
-          ignoring: revealed,
-          child: AnimatedOpacity(
-            opacity: revealed ? 0 : 1,
-            duration: const Duration(milliseconds: 450),
-            curve: Curves.easeOutCubic,
-            onEnd: () => setState(() => splashGone = true),
-            child: ColoredBox(
-              color: cream,
-              child: Center(
-                child: AnimatedScale(
-                  scale: revealed ? 1.08 : 1,
-                  duration: const Duration(milliseconds: 450),
-                  curve: Curves.easeOutCubic,
-                  child: Semantics(
-                    label: '담고봄 불러오는 중',
-                    child: const BrandMark(size: 96),
+        content(),
+        if (onboarding)
+          Onboarding(
+            onGuest: chooseGuest,
+            onDone: () => setState(() => onboarding = false),
+          ),
+        if (!splashGone)
+          IgnorePointer(
+            ignoring: revealed,
+            child: AnimatedOpacity(
+              opacity: revealed ? 0 : 1,
+              duration: const Duration(milliseconds: 450),
+              curve: Curves.easeOutCubic,
+              onEnd: () => setState(() => splashGone = true),
+              child: ColoredBox(
+                color: cream,
+                child: Center(
+                  child: AnimatedScale(
+                    scale: revealed ? 1.08 : 1,
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    child: Semantics(
+                      label: '담고봄 불러오는 중',
+                      child: const BrandMark(size: 96),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -272,7 +294,12 @@ class _LibraryShellState extends State<LibraryShell>
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
-                FilledButton(onPressed: load, child: const Text('다시 불러오기')),
+                Pressable(
+                  child: FilledButton(
+                    onPressed: load,
+                    child: const Text('다시 불러오기'),
+                  ),
+                ),
               ],
             ),
           ),
@@ -478,22 +505,25 @@ class _LibraryShellState extends State<LibraryShell>
                         for (final label in ['전체', '미확인', '영상', '아티클', '요약 있음'])
                           Padding(
                             padding: const EdgeInsets.only(right: 7),
-                            child: ChoiceChip(
-                              label: Text(label),
-                              selected: filter == label,
-                              showCheckmark: false,
-                              selectedColor: ink,
-                              labelStyle: TextStyle(
-                                color: filter == label ? Colors.white : muted,
-                                fontSize: 12,
+                            child: Pressable(
+                              child: ChoiceChip(
+                                label: Text(label),
+                                selected: filter == label,
+                                showCheckmark: false,
+                                selectedColor: ink,
+                                labelStyle: TextStyle(
+                                  color: filter == label ? Colors.white : muted,
+                                  fontSize: 12,
+                                ),
+                                side: BorderSide(
+                                  color: filter == label ? ink : line,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => filter = label),
                               ),
-                              side: BorderSide(
-                                color: filter == label ? ink : line,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              onSelected: (_) => setState(() => filter = label),
                             ),
                           ),
                       ],
@@ -535,11 +565,13 @@ class _LibraryShellState extends State<LibraryShell>
                   ),
                   if (!search) ...[
                     const SizedBox(height: 20),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          run(library.addSamples, '직접 작성한 샘플 3개를 준비했어요.'),
-                      icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                      label: const Text('샘플 3개로 체험하기'),
+                    Pressable(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            run(library.addSamples, '직접 작성한 샘플 3개를 준비했어요.'),
+                        icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                        label: const Text('샘플 3개로 체험하기'),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     const Text(
@@ -609,15 +641,17 @@ class _LibraryShellState extends State<LibraryShell>
             }, style: const TextStyle(color: muted, fontSize: 13, height: 1.8)),
             if (widget.bridge.supported && library.reminder) ...[
               const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: reminderBusy
-                    ? null
-                    : () async {
-                        setState(() => reminderBusy = true);
-                        await refreshReminder(request: true);
-                        if (mounted) setState(() => reminderBusy = false);
-                      },
-                child: const Text('알림 권한 확인하기'),
+              Pressable(
+                child: OutlinedButton(
+                  onPressed: reminderBusy
+                      ? null
+                      : () async {
+                          setState(() => reminderBusy = true);
+                          await refreshReminder(request: true);
+                          if (mounted) setState(() => reminderBusy = false);
+                        },
+                  child: const Text('알림 권한 확인하기'),
+                ),
               ),
             ],
           ],
@@ -639,12 +673,19 @@ class _LibraryShellState extends State<LibraryShell>
               style: TextStyle(color: muted, height: 1.9, fontSize: 13),
             ),
             const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: () => run(library.addSamples, '없는 샘플을 보관함에 추가했어요.'),
-              child: const Text('샘플 자료 추가하기'),
+            Pressable(
+              child: OutlinedButton(
+                onPressed: () => run(library.addSamples, '없는 샘플을 보관함에 추가했어요.'),
+                child: const Text('샘플 자료 추가하기'),
+              ),
             ),
             if (widget.bridge.supported)
-              TextButton(onPressed: sync, child: const Text('공유한 링크 다시 가져오기')),
+              Pressable(
+                child: TextButton(
+                  onPressed: sync,
+                  child: const Text('공유한 링크 다시 가져오기'),
+                ),
+              ),
           ],
         ),
       ),
@@ -698,44 +739,46 @@ class _IntroCard extends StatelessWidget {
         else
           // Only a chevron marks the line as tappable so it does not
           // compete with the primary "링크 추가" button. No press highlight.
-          Semantics(
-            button: true,
-            child: GestureDetector(
-              key: const Key('show-unread'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onShowUnread,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.bookmark_added_outlined,
-                      size: 20,
-                      color: green,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        '아직 펼쳐 보지 않은 발견 $count개',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -.4,
-                          color: green,
-                        ),
-                      ),
-                    ),
-                    // The glyph has built-in side bearing; pull it closer.
-                    Transform.translate(
-                      offset: const Offset(-3, 0),
-                      child: const Icon(
-                        Icons.chevron_right_rounded,
+          Pressable(
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                key: const Key('show-unread'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onShowUnread,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.bookmark_added_outlined,
                         size: 20,
                         color: green,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '아직 펼쳐 보지 않은 발견 $count개',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -.4,
+                            color: green,
+                          ),
+                        ),
+                      ),
+                      // The glyph has built-in side bearing; pull it closer.
+                      Transform.translate(
+                        offset: const Offset(-3, 0),
+                        child: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: green,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -751,11 +794,13 @@ class _IntroCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
-        FilledButton.icon(
-          key: const Key('add-link'),
-          onPressed: onAdd,
-          icon: const Icon(Icons.add_rounded, size: 21),
-          label: const Text('링크 추가'),
+        Pressable(
+          child: FilledButton.icon(
+            key: const Key('add-link'),
+            onPressed: onAdd,
+            icon: const Icon(Icons.add_rounded, size: 21),
+            label: const Text('링크 추가'),
+          ),
         ),
       ],
     ),
@@ -767,85 +812,92 @@ class _LinkCard extends StatelessWidget {
   final SavedLink link;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(22),
-      side: const BorderSide(color: line),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (link.sample != null) ...[
-              LinkArt(link: link, height: 125),
-              const SizedBox(height: 16),
-            ],
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Icon(
-                  link.isVideo
-                      ? Icons.play_circle_outline_rounded
-                      : Icons.article_outlined,
-                  size: 15,
-                  color: muted,
-                ),
-                Text(
-                  link.source,
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
-                if (link.sample != null) const Pill('샘플'),
-                if (link.reviewed) const Pill('확인 완료'),
+  Widget build(BuildContext context) => Pressable(
+    scale: .98,
+    child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (link.sample != null) ...[
+                LinkArt(link: link, height: 125),
+                const SizedBox(height: 16),
               ],
-            ),
-            const SizedBox(height: 11),
-            Text(
-              link.title,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                height: 1.65,
-              ),
-            ),
-            if (link.note.isNotEmpty) ...[
-              const SizedBox(height: 7),
-              Text(
-                link.note,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: muted, fontSize: 13),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Icon(
-                  link.hasSummary
-                      ? Icons.auto_awesome_outlined
-                      : Icons.bookmark_border_rounded,
-                  size: 15,
-                  color: green,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    link.hasSummary ? '데모 요약 보관 중' : '저장됨 · 요약 안 함',
-                    style: const TextStyle(fontSize: 12, color: green),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Icon(
+                    link.isVideo
+                        ? Icons.play_circle_outline_rounded
+                        : Icons.article_outlined,
+                    size: 15,
+                    color: muted,
                   ),
+                  Text(
+                    link.source,
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  if (link.sample != null) const Pill('샘플'),
+                  if (link.reviewed) const Pill('확인 완료'),
+                ],
+              ),
+              const SizedBox(height: 11),
+              Text(
+                link.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  height: 1.65,
                 ),
-                const Icon(Icons.arrow_forward_rounded, size: 19, color: muted),
+              ),
+              if (link.note.isNotEmpty) ...[
+                const SizedBox(height: 7),
+                Text(
+                  link.note,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: muted, fontSize: 13),
+                ),
               ],
-            ),
-          ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(
+                    link.hasSummary
+                        ? Icons.auto_awesome_outlined
+                        : Icons.bookmark_border_rounded,
+                    size: 15,
+                    color: green,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      link.hasSummary ? '데모 요약 보관 중' : '저장됨 · 요약 안 함',
+                      style: const TextStyle(fontSize: 12, color: green),
+                    ),
+                  ),
+                  const Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 19,
+                    color: muted,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -949,10 +1001,12 @@ class _EditSheetState extends State<EditSheet> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: '닫기',
-                      onPressed: saving ? null : () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
+                    Pressable(
+                      child: IconButton(
+                        tooltip: '닫기',
+                        onPressed: saving ? null : () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
                     ),
                   ],
                 ),
@@ -987,32 +1041,35 @@ class _EditSheetState extends State<EditSheet> {
                   ),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              try {
-                                final data = await Clipboard.getData(
-                                  Clipboard.kTextPlain,
-                                );
-                                if (!mounted) return;
-                                if (data?.text?.isNotEmpty ?? false) {
-                                  url.text = data!.text!.trim();
-                                } else {
-                                  setState(
-                                    () => error = '복사한 링크가 없어요. 직접 입력해 주세요.',
+                    child: Pressable(
+                      child: TextButton.icon(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                try {
+                                  final data = await Clipboard.getData(
+                                    Clipboard.kTextPlain,
                                   );
+                                  if (!mounted) return;
+                                  if (data?.text?.isNotEmpty ?? false) {
+                                    url.text = data!.text!.trim();
+                                  } else {
+                                    setState(
+                                      () => error = '복사한 링크가 없어요. 직접 입력해 주세요.',
+                                    );
+                                  }
+                                } catch (_) {
+                                  if (mounted) {
+                                    setState(
+                                      () =>
+                                          error = '붙여넣기 권한을 확인하거나 직접 입력해 주세요.',
+                                    );
+                                  }
                                 }
-                              } catch (_) {
-                                if (mounted) {
-                                  setState(
-                                    () => error = '붙여넣기 권한을 확인하거나 직접 입력해 주세요.',
-                                  );
-                                }
-                              }
-                            },
-                      icon: const Icon(Icons.content_paste_rounded, size: 16),
-                      label: const Text('복사한 링크 붙여넣기'),
+                              },
+                        icon: const Icon(Icons.content_paste_rounded, size: 16),
+                        label: const Text('복사한 링크 붙여넣기'),
+                      ),
                     ),
                   ),
                 ],
@@ -1052,15 +1109,17 @@ class _EditSheetState extends State<EditSheet> {
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
-                    key: const Key('save-link'),
-                    onPressed: saving ? null : save,
-                    child: Text(
-                      saving
-                          ? '저장 중…'
-                          : widget.link == null
-                          ? '보관함에 담기'
-                          : '변경 저장',
+                  child: Pressable(
+                    child: FilledButton(
+                      key: const Key('save-link'),
+                      onPressed: saving ? null : save,
+                      child: Text(
+                        saving
+                            ? '저장 중…'
+                            : widget.link == null
+                            ? '보관함에 담기'
+                            : '변경 저장',
+                      ),
                     ),
                   ),
                 ),
@@ -1087,9 +1146,11 @@ class DetailPage extends StatelessWidget {
             '외부 링크의 내용을 읽는 AI는 아직 연결하지 않았어요. 보관함의 샘플 자료에서 요약 흐름을 먼저 체험해 보세요.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('확인'),
+            Pressable(
+              child: TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('확인'),
+              ),
             ),
           ],
         ),
@@ -1104,13 +1165,17 @@ class DetailPage extends StatelessWidget {
           '체험용 원문에 맞춰 미리 작성한 요약과 태그를 보여 드려요. 실제 AI 호출이나 비용은 발생하지 않아요.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('다음에'),
+          Pressable(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('다음에'),
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('데모 요약 실행'),
+          Pressable(
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('데모 요약 실행'),
+            ),
           ),
         ],
       ),
@@ -1191,50 +1256,54 @@ class DetailPage extends StatelessWidget {
           actions: link == null
               ? []
               : [
-                  IconButton(
-                    tooltip: '제목과 메모 수정',
-                    onPressed: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      sheetAnimationStyle:
-                          MediaQuery.disableAnimationsOf(context)
-                          ? AnimationStyle.noAnimation
-                          : null,
-                      builder: (_) => EditSheet(library: library, link: link),
-                    ),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    tooltip: '삭제',
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () async {
-                      final confirmed = await showDialog<bool>(
+                  Pressable(
+                    child: IconButton(
+                      tooltip: '제목과 메모 수정',
+                      onPressed: () => showModalBottomSheet<void>(
                         context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('보관함에서 삭제할까요?'),
-                          content: const Text('저장된 메모와 요약도 함께 삭제돼요.'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('유지하기'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('삭제하기'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed == true) {
-                        try {
-                          await library.delete(id);
-                          if (context.mounted) Navigator.pop(context);
-                        } catch (e) {
-                          if (context.mounted) notice(context, failure(e));
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        sheetAnimationStyle:
+                            MediaQuery.disableAnimationsOf(context)
+                            ? AnimationStyle.noAnimation
+                            : null,
+                        builder: (_) => EditSheet(library: library, link: link),
+                      ),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ),
+                  Pressable(
+                    child: IconButton(
+                      tooltip: '삭제',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('보관함에서 삭제할까요?'),
+                            content: const Text('저장된 메모와 요약도 함께 삭제돼요.'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: const Text('유지하기'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text('삭제하기'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true) {
+                          try {
+                            await library.delete(id);
+                            if (context.mounted) Navigator.pop(context);
+                          } catch (e) {
+                            if (context.mounted) notice(context, failure(e));
+                          }
                         }
-                      }
-                    },
+                      },
+                    ),
                   ),
                 ],
         ),
@@ -1278,34 +1347,41 @@ class DetailPage extends StatelessWidget {
                           spacing: 10,
                           runSpacing: 8,
                           children: [
-                            OutlinedButton.icon(
-                              onPressed: () => original(context, link),
-                              icon: const Icon(
-                                Icons.open_in_new_rounded,
-                                size: 17,
-                              ),
-                              label: Text(
-                                link.sample != null ? '샘플 원문 보기' : '원문 열기',
+                            Pressable(
+                              child: OutlinedButton.icon(
+                                onPressed: () => original(context, link),
+                                icon: const Icon(
+                                  Icons.open_in_new_rounded,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  link.sample != null ? '샘플 원문 보기' : '원문 열기',
+                                ),
                               ),
                             ),
                             if (link.sample == null)
-                              TextButton.icon(
-                                onPressed: () async {
-                                  try {
-                                    await Clipboard.setData(
-                                      ClipboardData(text: link.url),
-                                    );
-                                    if (context.mounted) {
-                                      notice(context, '링크를 복사했어요.');
+                              Pressable(
+                                child: TextButton.icon(
+                                  onPressed: () async {
+                                    try {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: link.url),
+                                      );
+                                      if (context.mounted) {
+                                        notice(context, '링크를 복사했어요.');
+                                      }
+                                    } catch (_) {
+                                      if (context.mounted) {
+                                        notice(context, '링크를 복사하지 못했어요.');
+                                      }
                                     }
-                                  } catch (_) {
-                                    if (context.mounted) {
-                                      notice(context, '링크를 복사하지 못했어요.');
-                                    }
-                                  }
-                                },
-                                icon: const Icon(Icons.copy_rounded, size: 16),
-                                label: const Text('링크 복사'),
+                                  },
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text('링크 복사'),
+                                ),
                               ),
                           ],
                         ),
@@ -1388,16 +1464,18 @@ class DetailPage extends StatelessWidget {
                                 const SizedBox(height: 18),
                                 SizedBox(
                                   width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: () => summarize(context, link),
-                                    icon: const Icon(
-                                      Icons.auto_awesome_outlined,
-                                      size: 17,
-                                    ),
-                                    label: Text(
-                                      link.sample != null
-                                          ? 'AI 요약 체험'
-                                          : 'AI 요약 안내',
+                                  child: Pressable(
+                                    child: FilledButton.icon(
+                                      onPressed: () => summarize(context, link),
+                                      icon: const Icon(
+                                        Icons.auto_awesome_outlined,
+                                        size: 17,
+                                      ),
+                                      label: Text(
+                                        link.sample != null
+                                            ? 'AI 요약 체험'
+                                            : 'AI 요약 안내',
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1420,29 +1498,31 @@ class DetailPage extends StatelessWidget {
                         ],
                         SizedBox(
                           width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              try {
-                                await library.update(
-                                  id,
-                                  reviewed: !link.reviewed,
-                                );
-                              } catch (e) {
-                                if (context.mounted) {
-                                  notice(context, failure(e));
+                          child: Pressable(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                try {
+                                  await library.update(
+                                    id,
+                                    reviewed: !link.reviewed,
+                                  );
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    notice(context, failure(e));
+                                  }
                                 }
-                              }
-                            },
-                            icon: Icon(
-                              link.reviewed
-                                  ? Icons.check_circle_rounded
-                                  : Icons.check_circle_outline_rounded,
-                              size: 19,
-                            ),
-                            label: Text(
-                              link.reviewed
-                                  ? '확인 완료 · 미확인으로 바꾸기'
-                                  : '확인한 링크로 표시',
+                              },
+                              icon: Icon(
+                                link.reviewed
+                                    ? Icons.check_circle_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 19,
+                              ),
+                              label: Text(
+                                link.reviewed
+                                    ? '확인 완료 · 미확인으로 바꾸기'
+                                    : '확인한 링크로 표시',
+                              ),
                             ),
                           ),
                         ),

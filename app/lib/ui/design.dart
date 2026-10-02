@@ -25,7 +25,16 @@ ThemeData appTheme() {
     colorScheme: scheme,
     fontFamily: 'NotoSansKR',
   );
+  // No touch highlight or ripple anywhere in the app (product decision).
+  const noPress = WidgetStatePropertyAll<Color>(Colors.transparent);
   return base.copyWith(
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: Colors.transparent,
+    navigationBarTheme: const NavigationBarThemeData(overlayColor: noPress),
+    iconButtonTheme: const IconButtonThemeData(
+      style: ButtonStyle(overlayColor: noPress),
+    ),
     scaffoldBackgroundColor: paper,
     textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
     appBarTheme: const AppBarTheme(
@@ -40,6 +49,8 @@ ThemeData appTheme() {
         minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        overlayColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -47,10 +58,16 @@ ThemeData appTheme() {
         minimumSize: const Size(48, 50),
         side: const BorderSide(color: line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        overlayColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        overlayColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -71,6 +88,130 @@ ThemeData appTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
   );
+}
+
+// Press feedback for the whole app: a slight shrink instead of a highlight.
+// Uses a raw Listener so it never competes with the child's own gestures.
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child, this.scale = .97});
+  final Widget child;
+  final double scale;
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool down = false;
+  void press(bool value) {
+    if (down != value) setState(() => down = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => press(true),
+    onPointerUp: (_) => press(false),
+    onPointerCancel: (_) => press(false),
+    child: AnimatedScale(
+      scale: down ? widget.scale : 1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: widget.child,
+    ),
+  );
+}
+
+// App-styled confirmation dialog. Returns true only when confirmed.
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = '취소',
+}) async {
+  const label = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: .32),
+    builder: (context) => Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 32),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.4,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.6,
+                  letterSpacing: -.2,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: Pressable(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          padding: EdgeInsets.zero,
+                          backgroundColor: const Color(0xFFF0F3EB),
+                          foregroundColor: ink,
+                          textStyle: label,
+                          shape: shape,
+                        ),
+                        child: Text(cancelLabel),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Pressable(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          padding: EdgeInsets.zero,
+                          textStyle: label,
+                          shape: shape,
+                        ),
+                        child: Text(confirmLabel),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  return ok ?? false;
 }
 
 class Pill extends StatelessWidget {

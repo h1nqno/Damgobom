@@ -182,6 +182,18 @@ void main() {
     expect(reloaded.reminder, isFalse);
     expect(reloaded.links, isEmpty);
   });
+  test(
+    'first-run choice starts empty and guest choice survives relaunch',
+    () async {
+      expect(library.account, isNull);
+      await library.addSamples();
+      await library.continueAsGuest();
+      final reloaded = Library(storage);
+      await reloaded.load();
+      expect(reloaded.account, 'guest');
+      expect(reloaded.links, hasLength(library.links.length));
+    },
+  );
   test('share is acknowledged only after durable persistence', () async {
     final inbox = Inbox()
       ..records.add({'id': 'request-1', 'url': 'https://example.com/1'});

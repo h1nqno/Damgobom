@@ -131,6 +131,9 @@ class Library extends ChangeNotifier {
   Set<String> _imported = {};
   bool _reminder = true;
   bool get reminder => _reminder;
+  // How the user chose to start ('guest'); null until the first-run choice.
+  String? _account;
+  String? get account => _account;
   bool loaded = false;
   Future<void> _pending = Future.value();
 
@@ -161,6 +164,7 @@ class Library extends ChangeNotifier {
       _links = parsed;
       _reminder = reminder;
       _imported = imported;
+      _account = json['account'] as String?;
     }
     loaded = true;
     notifyListeners();
@@ -169,8 +173,10 @@ class Library extends ChangeNotifier {
   Future<void> _commit(
     List<SavedLink> links,
     bool reminder,
-    Set<String> imported,
-  ) async {
+    Set<String> imported, [
+    String? account,
+  ]) async {
+    account ??= _account;
     final ordered = List<SavedLink>.of(links)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     await storage.write(
@@ -178,12 +184,14 @@ class Library extends ChangeNotifier {
         'version': 1,
         'reminder': reminder,
         'imported': imported.toList(),
+        'account': ?account,
         'links': ordered.map((e) => e.toJson()).toList(),
       }),
     );
     _links = ordered;
     _reminder = reminder;
     _imported = imported;
+    _account = account;
     notifyListeners();
   }
 
@@ -283,4 +291,6 @@ class Library extends ChangeNotifier {
   );
   Future<void> setReminder(bool value) =>
       _serialize(() => _commit(_links, value, _imported));
+  Future<void> continueAsGuest() =>
+      _serialize(() => _commit(_links, _reminder, _imported, 'guest'));
 }

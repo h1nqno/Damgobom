@@ -9,6 +9,7 @@ void main() {
   Future<Library> launch(WidgetTester tester, {bool samples = false}) async {
     final library = Library(MemoryStore());
     await library.load();
+    await library.continueAsGuest();
     if (samples) await library.addSamples();
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -74,11 +75,42 @@ void main() {
   testWidgets('launch splash covers the first frame, then fades away', (
     tester,
   ) async {
-    final library = Library(MemoryStore());
+    final store = MemoryStore();
+    final guest = Library(store);
+    await guest.load();
+    await guest.continueAsGuest();
+    final library = Library(store);
     await tester.pumpWidget(DamgobomApp(library: library));
     expect(find.bySemanticsLabel('담고봄 불러오는 중'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('담고봄 불러오는 중'), findsNothing);
+    expect(find.byKey(const Key('add-link')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('first run shows start choices; guest continues to library', (
+    tester,
+  ) async {
+    final library = Library(MemoryStore());
+    await tester.pumpWidget(DamgobomApp(library: library));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('start-apple')), findsOneWidget);
+    expect(find.text('이제 나의 것으로.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('start-apple')));
+    await tester.pumpAndSettle();
+    expect(find.text('Apple 로그인은 준비 중이에요.'), findsOneWidget);
+    expect(library.account, isNull);
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('앱을 삭제하면'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(library.account, isNull);
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('게스트로 시작'));
+    await tester.pumpAndSettle();
+    expect(library.account, 'guest');
+    expect(find.byKey(const Key('start-guest')), findsNothing);
     expect(find.byKey(const Key('add-link')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
