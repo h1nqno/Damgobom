@@ -179,6 +179,34 @@ void main() {
     expect(titleField().decoration!.hintText, '찾은 영상 제목');
     expect(tester.takeException(), isNull);
   });
+  testWidgets('calendar shows what was saved on the selected day', (
+    tester,
+  ) async {
+    final library = await launch(tester, samples: true);
+    await tester.tap(find.text('캘린더'));
+    await tester.pumpAndSettle();
+    expect(find.text('담아 온 날들'), findsOneWidget);
+    final now = DateTime.now();
+    expect(find.text('${now.year}년 ${now.month}월'), findsOneWidget);
+    expect(find.text('${library.links.length}개 담음'), findsOneWidget);
+    final first = find.text(library.titleFor(library.links.first));
+    await tester.scrollUntilVisible(
+      first,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(first, findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byTooltip('이전 달'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('이전 달'));
+    await tester.pumpAndSettle();
+    final previous = DateTime(now.year, now.month - 1);
+    expect(find.text('${previous.year}년 ${previous.month}월'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('unread banner scrolls to the library and filters unread', (
     tester,
   ) async {
@@ -203,6 +231,9 @@ void main() {
     tester.view.physicalSize = const Size(320, 740);
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('캘린더'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('설정'));

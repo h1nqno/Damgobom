@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../library.dart';
 import '../platform_bridge.dart';
+import 'calendar.dart';
 import 'design.dart';
 import 'onboarding.dart';
 
@@ -337,7 +338,20 @@ class _LibraryShellState extends State<LibraryShell>
     }
     if (!library.loaded) return const Scaffold(); // Covered by the splash.
     final wide = MediaQuery.sizeOf(context).width >= 920;
-    final body = tab == 2 ? settings() : collection(search: tab == 1);
+    final body = switch (tab) {
+      0 => collection(search: false),
+      1 => CalendarView(
+        links: library.links,
+        wide: wide,
+        card: (link) => _LinkCard(
+          link: link,
+          title: library.titleFor(link),
+          onTap: () => open(link),
+        ),
+      ),
+      2 => collection(search: true),
+      _ => settings(),
+    };
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -356,7 +370,7 @@ class _LibraryShellState extends State<LibraryShell>
                         children: [
                           const Brand(),
                           const SizedBox(height: 52),
-                          for (var i = 0; i < 3; i++)
+                          for (var i = 0; i < 4; i++)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: ListTile(
@@ -368,11 +382,12 @@ class _LibraryShellState extends State<LibraryShell>
                                 leading: Icon(
                                   [
                                     Icons.bookmarks_outlined,
+                                    Icons.calendar_month_outlined,
                                     Icons.search_rounded,
                                     Icons.tune_rounded,
                                   ][i],
                                 ),
-                                title: Text(['보관함', '검색', '설정'][i]),
+                                title: Text(['보관함', '캘린더', '검색', '설정'][i]),
                                 onTap: () => setState(() => tab = i),
                               ),
                             ),
@@ -410,6 +425,11 @@ class _LibraryShellState extends State<LibraryShell>
                   icon: Icon(Icons.bookmarks_outlined),
                   selectedIcon: Icon(Icons.bookmarks_rounded),
                   label: '보관함',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.calendar_month_outlined),
+                  selectedIcon: Icon(Icons.calendar_month_rounded),
+                  label: '캘린더',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.search_rounded),
