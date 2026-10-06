@@ -240,6 +240,20 @@ void main() {
     expect(reloaded.favoriteTags, ['습관']);
     expect(reloaded.isFavoriteTag('습 관'), isTrue);
   });
+  test('first look at a summary marks the link reviewed only once', () async {
+    await library.addSamples();
+    final id = library.links.first.id;
+    expect(await library.markSummarySeen(id), isFalse); // No summary yet.
+    await library.summarizeDemo(id);
+    expect(await library.markSummarySeen(id), isTrue);
+    expect(library.find(id)!.reviewed, isTrue);
+    await library.update(id, reviewed: false);
+    expect(await library.markSummarySeen(id), isFalse);
+    final reloaded = Library(storage);
+    await reloaded.load();
+    expect(reloaded.find(id)!.reviewed, isFalse);
+    expect(reloaded.find(id)!.summarySeen, isTrue);
+  });
   test('share is acknowledged only after durable persistence', () async {
     final inbox = Inbox()
       ..records.add({'id': 'request-1', 'url': 'https://example.com/1'});

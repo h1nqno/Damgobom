@@ -69,10 +69,13 @@ class SavedLink {
     this.sampleKey,
     this.summary = const [],
     this.tags = const [],
+    this.summarySeen = false,
   });
   final String id, url, title, note;
   final DateTime createdAt;
   final bool reviewed;
+  // Whether the user has opened this link's finished summary (D27).
+  final bool summarySeen;
   final String? sampleKey;
   final List<String> summary, tags;
   Sample? get sample => sampleFor(sampleKey);
@@ -90,6 +93,7 @@ class SavedLink {
     bool? reviewed,
     List<String>? summary,
     List<String>? tags,
+    bool? summarySeen,
   }) => SavedLink(
     id: id,
     url: url,
@@ -100,6 +104,7 @@ class SavedLink {
     sampleKey: sampleKey,
     summary: summary ?? this.summary,
     tags: tags ?? this.tags,
+    summarySeen: summarySeen ?? this.summarySeen,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -111,6 +116,7 @@ class SavedLink {
     'sampleKey': sampleKey,
     'summary': summary,
     'tags': tags,
+    'summarySeen': summarySeen,
   };
   factory SavedLink.fromJson(Map<String, dynamic> json) {
     validateUrl(json['url'] as String);
@@ -124,6 +130,7 @@ class SavedLink {
       sampleKey: json['sampleKey'] as String?,
       summary: List<String>.unmodifiable(json['summary'] as List),
       tags: List<String>.unmodifiable(json['tags'] as List),
+      summarySeen: json['summarySeen'] as bool? ?? false,
     );
   }
 }
@@ -320,6 +327,22 @@ class Library extends ChangeNotifier {
       _reminder,
       _imported,
     );
+  });
+  // D27: the first time a finished summary is shown, the link counts as
+  // reviewed. Recorded once, so marking it unreviewed again is respected.
+  // Returns true when this call changed the reviewed state.
+  Future<bool> markSummarySeen(String id) => _serialize(() async {
+    final link = find(id);
+    if (link == null || !link.hasSummary || link.summarySeen) return false;
+    await _commit(
+      [
+        for (final e in _links)
+          e.id == id ? e.copyWith(summarySeen: true, reviewed: true) : e,
+      ],
+      _reminder,
+      _imported,
+    );
+    return !link.reviewed;
   });
   Future<void> delete(String id) => _serialize(
     () =>

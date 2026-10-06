@@ -1499,6 +1499,18 @@ class DetailPage extends StatelessWidget {
     listenable: library,
     builder: (context, _) {
       final link = library.find(id);
+      if (link != null && link.hasSummary && !link.summarySeen) {
+        // The summary is on screen now; count the link as reviewed (D27).
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          try {
+            if (await library.markSummarySeen(id) && context.mounted) {
+              notice(context, '요약을 확인해서 확인한 링크로 표시했어요.');
+            }
+          } catch (_) {
+            // Saving failed; the link simply stays unreviewed.
+          }
+        });
+      }
       return Scaffold(
         appBar: AppBar(
           title: const Text('담아 둔 발견', style: TextStyle(fontSize: 16)),

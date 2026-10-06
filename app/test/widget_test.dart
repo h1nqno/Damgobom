@@ -77,6 +77,9 @@ void main() {
       await tester.tap(find.text('데모 요약 실행'));
       await tester.pumpAndSettle();
       expect(library.links.where((e) => e.hasSummary), hasLength(1));
+      final summarized = library.links.singleWhere((e) => e.hasSummary);
+      expect(summarized.reviewed, isTrue);
+      expect(find.text('요약을 확인해서 확인한 링크로 표시했어요.'), findsOneWidget);
       expect(find.text('데모 요약 · 실제 AI 결과 아님'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
