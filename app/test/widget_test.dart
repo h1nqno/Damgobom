@@ -275,6 +275,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(library.recentSearches, isEmpty);
     expect(find.text('최근 검색'), findsNothing);
+    for (final term in ['아침', '습관']) {
+      await tester.enterText(field, term);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(field, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('전체 삭제'));
+    await tester.pumpAndSettle();
+    expect(library.recentSearches, isEmpty);
+    expect(find.text('최근 검색'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets('unread banner scrolls to the library and filters unread', (

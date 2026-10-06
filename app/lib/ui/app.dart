@@ -551,16 +551,32 @@ class _LibraryShellState extends State<LibraryShell>
                   ),
                   if (query.trim().isEmpty &&
                       library.recentSearches.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    const Text(
-                      '최근 검색',
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '최근 검색',
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Pressable(
+                          child: TextButton(
+                            onPressed: () =>
+                                run(() => library.clearRecentSearches()),
+                            style: TextButton.styleFrom(
+                              foregroundColor: muted,
+                              textStyle: const TextStyle(fontSize: 12),
+                            ),
+                            child: const Text('전체 삭제'),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
                     for (final recent in library.recentSearches)
                       _RecentSearch(
                         text: recent,

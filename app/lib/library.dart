@@ -415,6 +415,9 @@ class Library extends ChangeNotifier {
       recentSearches: _recentSearches.where((e) => e != query).toList(),
     ),
   );
+  Future<void> clearRecentSearches() => _serialize(
+    () => _commit(_links, _reminder, _imported, recentSearches: []),
+  );
   Future<void> toggleFavoriteTag(String tag) => _serialize(
     () => _commit(
       _links,
