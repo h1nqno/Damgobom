@@ -206,7 +206,7 @@ class _LibraryShellState extends State<LibraryShell>
       sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
           ? AnimationStyle.noAnimation
           : null,
-      builder: (_) => EditSheet(library: library),
+      builder: (_) => EditSheet(library: library, bridge: widget.bridge),
     );
     if (!mounted || result == null) return;
     setState(() {
@@ -955,9 +955,15 @@ class _Panel extends StatelessWidget {
 }
 
 class EditSheet extends StatefulWidget {
-  const EditSheet({super.key, required this.library, this.link});
+  const EditSheet({
+    super.key,
+    required this.library,
+    this.link,
+    this.bridge = const PlatformBridge(),
+  });
   final Library library;
   final SavedLink? link;
+  final PlatformBridge bridge;
   @override
   State<EditSheet> createState() => _EditSheetState();
 }
@@ -969,8 +975,66 @@ class _EditSheetState extends State<EditSheet> {
   late final note = TextEditingController(text: widget.link?.note ?? '');
   bool saving = false;
   String? error;
+
+  // Live title lookup while adding (D26). A web page title fills the field;
+  // a YouTube title is only shown as a hint because it must not be stored.
+  Timer? debounce;
+  String? looked, autoTitle, videoHint;
+  bool finding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.link == null) {
+      url.addListener(() {
+        debounce?.cancel();
+        debounce = Timer(const Duration(milliseconds: 500), findTitle);
+      });
+    }
+  }
+
+  Future<void> findTitle() async {
+    final value = url.text.trim();
+    final Uri uri;
+    try {
+      uri = validateUrl(value);
+    } on FormatException {
+      return;
+    }
+    if (value == looked) return;
+    looked = value;
+    final video = youtubeId(uri) != null;
+    setState(() {
+      finding = true;
+      videoHint = null;
+    });
+    String? found;
+    try {
+      found = video
+          ? await widget.bridge.youtubeTitle(value)
+          : await widget.bridge.pageTitle(value);
+    } catch (_) {
+      // Best effort; the user can still type a title.
+    }
+    if (!mounted) return;
+    setState(() {
+      finding = false;
+      final text = found?.trim() ?? '';
+      if (url.text.trim() != value || text.isEmpty) return;
+      final untouched = title.text.trim().isEmpty || title.text == autoTitle;
+      if (video) {
+        videoHint = text;
+        if (title.text == autoTitle) title.clear();
+      } else if (untouched) {
+        autoTitle = text.length > 200 ? text.substring(0, 200) : text;
+        title.text = autoTitle!;
+      }
+    });
+  }
+
   @override
   void dispose() {
+    debounce?.cancel();
     url.dispose();
     title.dispose();
     note.dispose();
@@ -1082,15 +1146,23 @@ class _EditSheetState extends State<EditSheet> {
                             ? null
                             : () async {
                                 try {
-                                  final data = await Clipboard.getData(
-                                    Clipboard.kTextPlain,
-                                  );
+                                  // hasStrings checks presence without reading,
+                                  // so iOS shows no paste prompt for it. Text
+                                  // present but unreadable means paste denied.
+                                  final present = await Clipboard.hasStrings();
+                                  final data = present
+                                      ? await Clipboard.getData(
+                                          Clipboard.kTextPlain,
+                                        )
+                                      : null;
                                   if (!mounted) return;
                                   if (data?.text?.isNotEmpty ?? false) {
                                     url.text = data!.text!.trim();
                                   } else {
                                     setState(
-                                      () => error = '복사한 링크가 없어요. 직접 입력해 주세요.',
+                                      () => error = present
+                                          ? '붙여넣기가 허용되지 않았어요. 링크 칸을 길게 눌러 붙여넣어 주세요.'
+                                          : '복사한 링크가 없어요. 직접 입력해 주세요.',
                                     );
                                   }
                                 } catch (_) {
@@ -1113,9 +1185,20 @@ class _EditSheetState extends State<EditSheet> {
                   controller: title,
                   readOnly: saving,
                   maxLength: 200,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: '제목 (선택)',
-                    hintText: '다시 찾기 쉬운 이름',
+                    hintText: videoHint ?? '다시 찾기 쉬운 이름',
+                    floatingLabelBehavior: videoHint != null
+                        ? FloatingLabelBehavior.always
+                        : null,
+                    helperText: widget.link != null
+                        ? null
+                        : finding
+                        ? '제목을 찾고 있어요…'
+                        : videoHint != null
+                        ? 'YouTube 영상 제목은 보관함에 자동으로 표시돼요.'
+                        : '링크를 넣으면 제목을 자동으로 찾아 드려요.',
+                    helperMaxLines: 2,
                   ),
                 ),
                 const SizedBox(height: 8),

@@ -149,6 +149,36 @@ void main() {
     expect(find.text('찾은 영상 제목'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('add sheet fills the page title and hints the video title', (
+    tester,
+  ) async {
+    final library = Library(MemoryStore());
+    await library.load();
+    await library.continueAsGuest();
+    await tester.pumpWidget(
+      DamgobomApp(library: library, bridge: const TitleBridge()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-link')));
+    await tester.pumpAndSettle();
+    final url = find.byKey(const Key('url-field'));
+    TextField titleField() => tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('title-field')),
+        matching: find.byType(TextField),
+      ),
+    );
+    await tester.enterText(url, 'https://example.com/post');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(titleField().controller!.text, '찾은 페이지 제목');
+    await tester.enterText(url, 'https://youtu.be/dQw4w9WgXcQ');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(titleField().controller!.text, isEmpty);
+    expect(titleField().decoration!.hintText, '찾은 영상 제목');
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('unread banner scrolls to the library and filters unread', (
     tester,
   ) async {
