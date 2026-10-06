@@ -218,6 +218,28 @@ void main() {
     await reloaded.load();
     expect(reloaded.titleFor(reloaded.find(video.id)!), 'youtu.be');
   });
+  test('tags match by letters, ignoring case and spacing', () {
+    expect(tagMatches('아침 루틴', '아침'), isTrue);
+    expect(tagMatches('아침 루틴', '아침루틴'), isTrue);
+    expect(tagMatches('AI', 'ai'), isTrue);
+    expect(tagMatches('습관', '#습관'), isTrue);
+    expect(tagMatches('습관', '운동'), isFalse);
+    expect(tagMatches('습관', '  '), isFalse);
+  });
+  test('favorite tags toggle and survive relaunch', () async {
+    await library.addSamples();
+    for (final link in library.links) {
+      await library.summarizeDemo(link.id);
+    }
+    expect(library.allTags, contains('습관'));
+    await library.toggleFavoriteTag('습관');
+    await library.toggleFavoriteTag('집중');
+    await library.toggleFavoriteTag('집중');
+    final reloaded = Library(storage);
+    await reloaded.load();
+    expect(reloaded.favoriteTags, ['습관']);
+    expect(reloaded.isFavoriteTag('습 관'), isTrue);
+  });
   test('share is acknowledged only after durable persistence', () async {
     final inbox = Inbox()
       ..records.add({'id': 'request-1', 'url': 'https://example.com/1'});

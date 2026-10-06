@@ -56,6 +56,7 @@ class _LibraryShellState extends State<LibraryShell>
   bool syncing = false, reminderBusy = false;
   Future<void> reminderWork = Future.value();
   final libraryHeader = GlobalKey();
+  final searchField = TextEditingController();
   // Launch splash: drawn on the first frame to match the iOS launch screen,
   // then faded out once the library is ready.
   bool revealed = false, splashGone = false;
@@ -77,6 +78,7 @@ class _LibraryShellState extends State<LibraryShell>
 
   @override
   void dispose() {
+    searchField.dispose();
     WidgetsBinding.instance.removeObserver(this);
     library.removeListener(changed);
     if (widget.bridge.supported) {
@@ -185,6 +187,13 @@ class _LibraryShellState extends State<LibraryShell>
       if (mounted) notice(context, failure(e));
     }
   }
+
+  Future<void> favoriteTag(String tag) => run(
+    () => library.toggleFavoriteTag(tag),
+    library.isFavoriteTag(tag)
+        ? '#$tag 즐겨찾기를 해제했어요.'
+        : '#$tag 를 보관함 필터에 추가했어요.',
+  );
 
   void showUnread() {
     setState(() => filter = '미확인');
@@ -445,8 +454,16 @@ class _LibraryShellState extends State<LibraryShell>
   }
 
   Widget collection({required bool search}) {
+    // Favorite tags appear as '#tag' filters; a removed favorite falls back.
+    final active =
+        filter.startsWith('#') && !library.isFavoriteTag(filter.substring(1))
+        ? '전체'
+        : filter;
     final entries = library.links.where((e) {
-      final matches = switch (filter) {
+      final matches = switch (active) {
+        final tag when tag.startsWith('#') => e.tags.any(
+          (t) => tagMatches(t, tag),
+        ),
         '미확인' => !e.reviewed,
         '영상' => e.isVideo,
         '아티클' => !e.isVideo,
@@ -460,9 +477,17 @@ class _LibraryShellState extends State<LibraryShell>
         ...e.tags,
         ...e.summary,
       ].join(' ').toLowerCase();
-      return (search || matches) &&
-          (!search || haystack.contains(query.toLowerCase().trim()));
+      final found =
+          haystack.contains(query.toLowerCase().trim()) ||
+          e.tags.any((t) => tagMatches(t, query));
+      return (search || matches) && (!search || found);
     }).toList();
+    final tags = search
+        ? [
+            for (final tag in library.allTags)
+              if (query.trim().isEmpty || tagMatches(tag, query)) tag,
+          ]
+        : const <String>[];
     return CustomScrollView(
       key: PageStorageKey(search ? 'search' : 'library'),
       slivers: [
@@ -502,7 +527,7 @@ class _LibraryShellState extends State<LibraryShell>
                 const SizedBox(height: 12),
                 Text(
                   search
-                      ? '제목, 메모, 링크와 저장된 요약을 검색해요.'
+                      ? '제목, 메모, 링크, 요약과 태그를 검색해요.'
                       : '마음에 든 링크를 담고, 원할 때 꺼내 보세요.',
                   style: const TextStyle(
                     color: muted,
@@ -511,16 +536,45 @@ class _LibraryShellState extends State<LibraryShell>
                   ),
                 ),
                 const SizedBox(height: 24),
-                if (search)
+                if (search) ...[
                   TextField(
                     key: const Key('search-field'),
+                    controller: searchField,
                     onChanged: (value) => setState(() => query = value),
                     decoration: const InputDecoration(
                       hintText: '보관함에서 검색',
                       prefixIcon: Icon(Icons.search_rounded),
                     ),
-                  )
-                else ...[
+                  ),
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Text(
+                      query.trim().isEmpty ? '내 태그' : '비슷한 태그',
+                      style: const TextStyle(
+                        color: muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final tag in tags)
+                          _TagChip(
+                            tag: tag,
+                            favorite: library.isFavoriteTag(tag),
+                            onTap: () {
+                              searchField.text = tag;
+                              setState(() => query = tag);
+                            },
+                            onStar: () => favoriteTag(tag),
+                          ),
+                      ],
+                    ),
+                  ],
+                ] else ...[
                   _IntroCard(
                     count: library.links.where((e) => !e.reviewed).length,
                     onAdd: add,
@@ -551,21 +605,28 @@ class _LibraryShellState extends State<LibraryShell>
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        for (final label in ['전체', '미확인', '영상', '아티클', '요약 있음'])
+                        for (final label in [
+                          '전체',
+                          for (final tag in library.favoriteTags) '#$tag',
+                          '미확인',
+                          '영상',
+                          '아티클',
+                          '요약 있음',
+                        ])
                           Padding(
                             padding: const EdgeInsets.only(right: 7),
                             child: Pressable(
                               child: ChoiceChip(
                                 label: Text(label),
-                                selected: filter == label,
+                                selected: active == label,
                                 showCheckmark: false,
                                 selectedColor: ink,
                                 labelStyle: TextStyle(
-                                  color: filter == label ? Colors.white : muted,
+                                  color: active == label ? Colors.white : muted,
                                   fontSize: 12,
                                 ),
                                 side: BorderSide(
-                                  color: filter == label ? ink : line,
+                                  color: active == label ? ink : line,
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(24),
@@ -957,6 +1018,78 @@ class _LinkCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+// Tag with a favorite star. [onTap] acts on the tag (search, or toggle on the
+// detail screen); [onStar] toggles the favorite when it differs from onTap.
+class _TagChip extends StatelessWidget {
+  const _TagChip({
+    required this.tag,
+    required this.favorite,
+    required this.onTap,
+    this.onStar,
+  });
+  final String tag;
+  final bool favorite;
+  final VoidCallback onTap;
+  final VoidCallback? onStar;
+  @override
+  Widget build(BuildContext context) {
+    final star = Icon(
+      favorite ? Icons.star_rounded : Icons.star_border_rounded,
+      size: 17,
+      color: favorite ? green : muted,
+    );
+    return Pressable(
+      child: Semantics(
+        button: true,
+        label: '#$tag, ${favorite ? '즐겨찾기한 태그' : '태그'}',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+            decoration: BoxDecoration(
+              color: favorite ? const Color(0xFFE8EFE3) : Colors.white,
+              border: Border.all(
+                color: favorite ? const Color(0xFFCADBC0) : line,
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '#$tag',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: favorite ? green : ink,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                if (onStar == null)
+                  Padding(padding: const EdgeInsets.all(4), child: star)
+                else
+                  Semantics(
+                    button: true,
+                    label: favorite ? '즐겨찾기 해제' : '즐겨찾기 추가',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onStar,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: star,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Panel extends StatelessWidget {
@@ -1554,7 +1687,33 @@ class DetailPage extends StatelessWidget {
                                   spacing: 7,
                                   runSpacing: 7,
                                   children: [
-                                    for (final tag in link.tags) Pill('#$tag'),
+                                    for (final tag in link.tags)
+                                      _TagChip(
+                                        tag: tag,
+                                        favorite: library.isFavoriteTag(tag),
+                                        onTap: () async {
+                                          final added = !library.isFavoriteTag(
+                                            tag,
+                                          );
+                                          try {
+                                            await library.toggleFavoriteTag(
+                                              tag,
+                                            );
+                                            if (context.mounted) {
+                                              notice(
+                                                context,
+                                                added
+                                                    ? '#$tag 를 보관함 필터에 추가했어요.'
+                                                    : '#$tag 즐겨찾기를 해제했어요.',
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (context.mounted) {
+                                              notice(context, failure(e));
+                                            }
+                                          }
+                                        },
+                                      ),
                                   ],
                                 ),
                               ] else ...[

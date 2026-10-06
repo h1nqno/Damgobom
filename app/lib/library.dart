@@ -37,6 +37,14 @@ String? youtubeId(Uri uri) {
   return id != null && RegExp(r'^[\w-]{11}$').hasMatch(id) ? id : null;
 }
 
+// Tags match by letters only: case and spacing are ignored and either side
+// may contain the other ('아침' ~ '아침 루틴', '아침루틴' ~ '아침 루틴').
+String tagKey(String tag) => tag.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+bool tagMatches(String tag, String query) {
+  final t = tagKey(tag), q = tagKey(query.replaceFirst('#', ''));
+  return t.isNotEmpty && q.isNotEmpty && (t.contains(q) || q.contains(t));
+}
+
 String canonicalUrl(String value) {
   final uri = validateUrl(value);
   final videoId = youtubeId(uri);
@@ -137,6 +145,24 @@ class Library extends ChangeNotifier {
   // How the user chose to start ('guest'); null until the first-run choice.
   String? _account;
   String? get account => _account;
+  List<String> _favoriteTags = [];
+  List<String> get favoriteTags => List.unmodifiable(_favoriteTags);
+  bool isFavoriteTag(String tag) =>
+      _favoriteTags.any((e) => tagKey(e) == tagKey(tag));
+
+  // Distinct tags across links, most used first.
+  List<String> get allTags {
+    final counts = <String, int>{}, names = <String, String>{};
+    for (final tag in _links.expand((e) => e.tags)) {
+      final key = tagKey(tag);
+      counts[key] = (counts[key] ?? 0) + 1;
+      names.putIfAbsent(key, () => tag);
+    }
+    final keys = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return [for (final key in keys) names[key]!];
+  }
+
   bool loaded = false;
   Future<void> _pending = Future.value();
 
@@ -168,6 +194,9 @@ class Library extends ChangeNotifier {
       _reminder = reminder;
       _imported = imported;
       _account = json['account'] as String?;
+      _favoriteTags = List<String>.from(
+        json['favoriteTags'] as List? ?? const [],
+      );
     }
     loaded = true;
     notifyListeners();
@@ -176,10 +205,12 @@ class Library extends ChangeNotifier {
   Future<void> _commit(
     List<SavedLink> links,
     bool reminder,
-    Set<String> imported, [
+    Set<String> imported, {
     String? account,
-  ]) async {
+    List<String>? favoriteTags,
+  }) async {
     account ??= _account;
+    favoriteTags ??= _favoriteTags;
     final ordered = List<SavedLink>.of(links)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     await storage.write(
@@ -188,6 +219,7 @@ class Library extends ChangeNotifier {
         'reminder': reminder,
         'imported': imported.toList(),
         'account': ?account,
+        'favoriteTags': favoriteTags,
         'links': ordered.map((e) => e.toJson()).toList(),
       }),
     );
@@ -195,6 +227,7 @@ class Library extends ChangeNotifier {
     _reminder = reminder;
     _imported = imported;
     _account = account;
+    _favoriteTags = favoriteTags;
     notifyListeners();
   }
 
@@ -327,5 +360,15 @@ class Library extends ChangeNotifier {
       link.hasFallbackTitle ? _videoTitles[link.id] ?? link.title : link.title;
 
   Future<void> continueAsGuest() =>
-      _serialize(() => _commit(_links, _reminder, _imported, 'guest'));
+      _serialize(() => _commit(_links, _reminder, _imported, account: 'guest'));
+  Future<void> toggleFavoriteTag(String tag) => _serialize(
+    () => _commit(
+      _links,
+      _reminder,
+      _imported,
+      favoriteTags: isFavoriteTag(tag)
+          ? _favoriteTags.where((e) => tagKey(e) != tagKey(tag)).toList()
+          : [..._favoriteTags, tag],
+    ),
+  );
 }

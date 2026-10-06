@@ -207,6 +207,47 @@ void main() {
     expect(find.text('${previous.year}년 ${previous.month}월'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('search finds similar tags; favorite tags become filters', (
+    tester,
+  ) async {
+    final library = await launch(tester, samples: true);
+    for (final link in library.links) {
+      await library.summarizeDemo(link.id);
+    }
+    await tester.pumpAndSettle();
+    final morning = library.links.firstWhere((e) => e.tags.contains('습관'));
+    await tester.tap(find.text('검색'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 태그'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search-field')), '아침루틴');
+    await tester.pumpAndSettle();
+    expect(find.text('비슷한 태그'), findsOneWidget);
+    expect(find.text('#아침 루틴'), findsOneWidget);
+    expect(find.text(morning.title), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search-field')), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('즐겨찾기 추가').first);
+    await tester.pumpAndSettle();
+    final favorite = library.favoriteTags.single;
+    await tester.tap(find.text('보관함'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('#$favorite'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('#$favorite'));
+    await tester.pumpAndSettle();
+    final shown = library.links.where(
+      (e) => e.tags.any((t) => tagMatches(t, favorite)),
+    );
+    final hidden = library.links.where((e) => !shown.contains(e));
+    expect(shown, isNotEmpty);
+    for (final link in hidden) {
+      expect(find.text(link.title), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('unread banner scrolls to the library and filters unread', (
     tester,
   ) async {
