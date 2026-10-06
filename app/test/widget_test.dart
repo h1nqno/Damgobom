@@ -251,6 +251,32 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+  testWidgets('submitted searches are listed and can be deleted', (
+    tester,
+  ) async {
+    final library = await launch(tester);
+    await tester.tap(find.text('검색'));
+    await tester.pumpAndSettle();
+    expect(find.text('최근 검색'), findsNothing);
+    final field = find.byKey(const Key('search-field'));
+    await tester.enterText(field, '주말 독서');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(library.recentSearches, ['주말 독서']);
+    await tester.enterText(field, '');
+    await tester.pumpAndSettle();
+    expect(find.text('최근 검색'), findsOneWidget);
+    await tester.tap(find.text('주말 독서'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, '주말 독서');
+    await tester.enterText(field, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('주말 독서 검색 기록 삭제'));
+    await tester.pumpAndSettle();
+    expect(library.recentSearches, isEmpty);
+    expect(find.text('최근 검색'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('unread banner scrolls to the library and filters unread', (
     tester,
   ) async {

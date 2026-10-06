@@ -254,6 +254,22 @@ void main() {
     expect(reloaded.find(id)!.reviewed, isFalse);
     expect(reloaded.find(id)!.summarySeen, isTrue);
   });
+  test('recent searches: newest first, no duplicates, at most ten', () async {
+    for (var i = 0; i < 12; i++) {
+      await library.addRecentSearch('검색$i');
+    }
+    await library.addRecentSearch('  ');
+    await library.addRecentSearch('검색5');
+    expect(library.recentSearches, hasLength(10));
+    expect(library.recentSearches.first, '검색5');
+    expect(library.recentSearches.where((e) => e == '검색5'), hasLength(1));
+    expect(library.recentSearches, isNot(contains('검색0')));
+    await library.removeRecentSearch('검색5');
+    final reloaded = Library(storage);
+    await reloaded.load();
+    expect(reloaded.recentSearches, hasLength(9));
+    expect(reloaded.recentSearches, isNot(contains('검색5')));
+  });
   test('share is acknowledged only after durable persistence', () async {
     final inbox = Inbox()
       ..records.add({'id': 'request-1', 'url': 'https://example.com/1'});

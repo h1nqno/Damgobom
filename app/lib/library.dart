@@ -152,6 +152,9 @@ class Library extends ChangeNotifier {
   // How the user chose to start ('guest'); null until the first-run choice.
   String? _account;
   String? get account => _account;
+  // Recent search terms, newest first. Stored only on this device.
+  List<String> _recentSearches = [];
+  List<String> get recentSearches => List.unmodifiable(_recentSearches);
   List<String> _favoriteTags = [];
   List<String> get favoriteTags => List.unmodifiable(_favoriteTags);
   bool isFavoriteTag(String tag) =>
@@ -204,6 +207,9 @@ class Library extends ChangeNotifier {
       _favoriteTags = List<String>.from(
         json['favoriteTags'] as List? ?? const [],
       );
+      _recentSearches = List<String>.from(
+        json['recentSearches'] as List? ?? const [],
+      );
     }
     loaded = true;
     notifyListeners();
@@ -215,9 +221,11 @@ class Library extends ChangeNotifier {
     Set<String> imported, {
     String? account,
     List<String>? favoriteTags,
+    List<String>? recentSearches,
   }) async {
     account ??= _account;
     favoriteTags ??= _favoriteTags;
+    recentSearches ??= _recentSearches;
     final ordered = List<SavedLink>.of(links)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     await storage.write(
@@ -227,6 +235,7 @@ class Library extends ChangeNotifier {
         'imported': imported.toList(),
         'account': ?account,
         'favoriteTags': favoriteTags,
+        'recentSearches': recentSearches,
         'links': ordered.map((e) => e.toJson()).toList(),
       }),
     );
@@ -235,6 +244,7 @@ class Library extends ChangeNotifier {
     _imported = imported;
     _account = account;
     _favoriteTags = favoriteTags;
+    _recentSearches = recentSearches;
     notifyListeners();
   }
 
@@ -384,6 +394,27 @@ class Library extends ChangeNotifier {
 
   Future<void> continueAsGuest() =>
       _serialize(() => _commit(_links, _reminder, _imported, account: 'guest'));
+  Future<void> addRecentSearch(String query) => _serialize(() async {
+    final value = query.trim();
+    if (value.isEmpty) return;
+    final rest = _recentSearches.where(
+      (e) => e.toLowerCase() != value.toLowerCase(),
+    );
+    await _commit(
+      _links,
+      _reminder,
+      _imported,
+      recentSearches: [value, ...rest].take(10).toList(),
+    );
+  });
+  Future<void> removeRecentSearch(String query) => _serialize(
+    () => _commit(
+      _links,
+      _reminder,
+      _imported,
+      recentSearches: _recentSearches.where((e) => e != query).toList(),
+    ),
+  );
   Future<void> toggleFavoriteTag(String tag) => _serialize(
     () => _commit(
       _links,

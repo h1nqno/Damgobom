@@ -540,12 +540,38 @@ class _LibraryShellState extends State<LibraryShell>
                   TextField(
                     key: const Key('search-field'),
                     controller: searchField,
+                    textInputAction: TextInputAction.search,
                     onChanged: (value) => setState(() => query = value),
+                    onSubmitted: (value) =>
+                        run(() => library.addRecentSearch(value)),
                     decoration: const InputDecoration(
                       hintText: '보관함에서 검색',
                       prefixIcon: Icon(Icons.search_rounded),
                     ),
                   ),
+                  if (query.trim().isEmpty &&
+                      library.recentSearches.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    const Text(
+                      '최근 검색',
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    for (final recent in library.recentSearches)
+                      _RecentSearch(
+                        text: recent,
+                        onTap: () {
+                          searchField.text = recent;
+                          setState(() => query = recent);
+                        },
+                        onRemove: () =>
+                            run(() => library.removeRecentSearch(recent)),
+                      ),
+                  ],
                   if (tags.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Text(
@@ -704,7 +730,11 @@ class _LibraryShellState extends State<LibraryShell>
                 child: _LinkCard(
                   link: entries[index],
                   title: library.titleFor(entries[index]),
-                  onTap: () => open(entries[index]),
+                  onTap: () {
+                    // Opening a search result also records the search term.
+                    if (search) unawaited(library.addRecentSearch(query));
+                    open(entries[index]);
+                  },
                 ),
               ),
             ),
@@ -1015,6 +1045,51 @@ class _LinkCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    ),
+  );
+}
+
+// One recent search row: tap to search again, X on the right to delete.
+class _RecentSearch extends StatelessWidget {
+  const _RecentSearch({
+    required this.text,
+    required this.onTap,
+    required this.onRemove,
+  });
+  final String text;
+  final VoidCallback onTap, onRemove;
+  @override
+  Widget build(BuildContext context) => Pressable(
+    scale: .98,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Row(
+        children: [
+          const Icon(Icons.history_rounded, size: 18, color: muted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: '$text 검색 기록 삭제',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onRemove,
+              child: const Padding(
+                padding: EdgeInsets.all(12),
+                child: Icon(Icons.close_rounded, size: 18, color: muted),
+              ),
+            ),
+          ),
+        ],
       ),
     ),
   );
