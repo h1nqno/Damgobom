@@ -70,7 +70,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 iPhone 공유 버튼으로 웹 링크·YouTube 영상을 저장하고, 앱에서 사용자가 **고른 링크에만** AI 요약·태그·분류를 실행하는 한국어 앱. 1인 개발, 한국 App Store·iPhone 우선. 현재는 로컬 초안 0.1.0(실제 AI·계정 서버 미연결).
 
-사용자는 풀스택 웹 개발 경험이 있고 iOS 개발은 처음이다. 답변·문서·커밋은 한국어로 작성한다.
+사용자는 풀스택 웹 개발 경험이 있고 iOS 개발은 처음이다. 답변·문서·커밋은 한국어로 작성한다. 답변 방식은 `.claude/rules/rule.md`를 따른다(동의로 시작하지 않기, [확실]/[가능성 높음]/[추측] 표시, 중요한 답 먼저).
 
 ## 명령
 
