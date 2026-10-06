@@ -95,9 +95,11 @@ node scripts/browser_smoke.cjs      # preview 실행 중 브라우저 조작 검
 ## 구조
 
 - `app/lib/library.dart`: 상태·도메인 로직(URL 검증, YouTube ID, 정규화, 중복, 저장). 테스트는 `app/test/library_test.dart`.
-- `app/lib/ui/app.dart`(화면), `app/lib/ui/design.dart`(디자인 토큰·공용 위젯). 아이보리·녹색, Noto Sans KR 번들, 원격 썸네일 없음.
+- `app/lib/ui/app.dart`(보관함·검색·설정·상세·추가 시트), `onboarding.dart`(첫 실행 시작 화면), `calendar.dart`(캘린더 탭), `design.dart`(디자인 토큰·`BrandMark`·`Pressable`·`confirm()` 팝업). 아이보리·녹색, Noto Sans KR 번들, 원격 썸네일 없음.
+- `app/tool/render_brand_images_test.dart`: 로고 위젯으로 부팅 이미지·앱 아이콘 생성(`./scripts/flutterw test tool/render_brand_images_test.dart`).
 - `app/lib/storage/`: iOS는 작은 JSON 파일(임시 파일 쓰기·flush·rename), 웹은 localStorage(`damgobom.library.v1`). 조건부 import로 선택. 명세상 목표는 SQLite.
-- `app/lib/platform_bridge.dart`: MethodChannel `com.example.damgobom/local` (pendingShares, acknowledgeShare, configureReminder, consumeReminderTap).
+- `app/lib/platform_bridge.dart`: MethodChannel `com.example.damgobom/local` (pendingShares, acknowledgeShare, configureReminder, consumeReminderTap, pageTitle, youtubeTitle, shareFile).
+- 저장 파일(JSON)에는 링크 외에 `account`(첫 실행 선택), `favoriteTags`, `recentSearches`(기기 전용, D28)가 있다. YouTube 제목은 표시 전용으로 저장하지 않는다(D26).
 - `app/ios/ShareExtension/`(Swift 공유 확장), `app/ios/Shared/ShareInbox.swift`(App Group outbox, Runner·확장 공용), `app/ios/Runner/AppDelegate.swift`(본 앱 브리지·주간 알림). App Group ID는 `group.com.example.damgobom`. 확장 타깃은 `.tools/configure_extension.rb`(xcodeproj gem)로 추가했다.
 - `docs/`: 기획·명세 문서. 목차와 읽는 순서는 `docs/README.md`.
 
