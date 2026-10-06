@@ -22,7 +22,7 @@ class Onboarding extends StatefulWidget {
 }
 
 class _OnboardingState extends State<Onboarding> with TickerProviderStateMixin {
-  static const lines = ['나중에 볼 것들,', '이제 나의 것으로.'];
+  static const lines = ['나중에 볼 동영상,', '일단 담고봄.'];
   static const logoEnd = 72.0; // Launch logo is 96.
 
   late final logo = AnimationController(

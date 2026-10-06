@@ -491,7 +491,7 @@ class _LibraryShellState extends State<LibraryShell>
                 ),
                 const SizedBox(height: 30),
                 Text(
-                  search ? '어떤 발견을 찾으세요?' : '나중에 볼 것들,\n이제 나의 것으로.',
+                  search ? '어떤 발견을 찾으세요?' : '나중에 볼 동영상,\n일단 담고봄.',
                   style: const TextStyle(
                     fontSize: 29,
                     fontWeight: FontWeight.w800,

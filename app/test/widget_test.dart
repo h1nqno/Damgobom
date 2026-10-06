@@ -103,7 +103,7 @@ void main() {
     await tester.pumpWidget(DamgobomApp(library: library));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('start-apple')), findsOneWidget);
-    expect(find.text('이제 나의 것으로.'), findsOneWidget);
+    expect(find.text('일단 담고봄.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('start-apple')));
     await tester.pumpAndSettle();
     expect(find.text('Apple 로그인은 준비 중이에요.'), findsOneWidget);
