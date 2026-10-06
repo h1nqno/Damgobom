@@ -415,6 +415,24 @@ class Library extends ChangeNotifier {
       recentSearches: _recentSearches.where((e) => e != query).toList(),
     ),
   );
+  // F11 export: the user's own links only. Internal records (share receipts,
+  // search history) and display-only YouTube titles are not included.
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+    'app': '담고봄',
+    'exportedAt': DateTime.now().toIso8601String(),
+    'links': [
+      for (final link in _links)
+        {
+          'title': link.title,
+          'url': link.url,
+          'note': link.note,
+          'savedAt': link.createdAt.toIso8601String(),
+          'reviewed': link.reviewed,
+          'summary': link.summary,
+          'tags': link.tags,
+        },
+    ],
+  });
   Future<void> clearRecentSearches() => _serialize(
     () => _commit(_links, _reminder, _imported, recentSearches: []),
   );

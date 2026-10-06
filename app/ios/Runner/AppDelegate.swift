@@ -43,6 +43,8 @@ import UserNotifications
                     self.pageTitle(call.arguments as? String, result: result)
                 case "youtubeTitle":
                     self.youtubeTitle(call.arguments as? String, result: result)
+                case "shareFile":
+                    self.shareFile(call.arguments as? [String: Any], result: result)
                 default: result(FlutterMethodNotImplemented)
                 }
             } catch {
@@ -78,6 +80,27 @@ import UserNotifications
             }
             DispatchQueue.main.async { result(title) }
         }.resume()
+    }
+
+    // Export: write a temporary file and present the share sheet for it.
+    private func shareFile(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+        guard let name = arguments?["name"] as? String, !name.contains("/"),
+              let text = arguments?["text"] as? String,
+              var top = UIApplication.shared.connectedScenes
+                .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController
+        else { return result(false) }
+        while let presented = top.presentedViewController { top = presented }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { return result(false) }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(
+            x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+        sheet.completionWithItemsHandler = { _, completed, _, _ in
+            try? FileManager.default.removeItem(at: url)
+            result(completed)
+        }
+        top.present(sheet, animated: true)
     }
 
     private func configureReminder(enabled: Bool, requestPermission: Bool, result: @escaping FlutterResult) {

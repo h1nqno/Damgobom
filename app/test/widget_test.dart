@@ -6,6 +6,17 @@ import 'package:damgobom/ui/app.dart';
 
 import 'library_test.dart' show MemoryStore;
 
+class ExportBridge extends PlatformBridge {
+  ExportBridge();
+  String? name, text;
+  @override
+  Future<bool?> shareFile(String name, String text) async {
+    this.name = name;
+    this.text = text;
+    return true;
+  }
+}
+
 class TitleBridge extends PlatformBridge {
   const TitleBridge();
   @override
@@ -288,6 +299,52 @@ void main() {
     expect(find.text('최근 검색'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('settings exports the library and shows licenses', (
+    tester,
+  ) async {
+    final library = Library(MemoryStore());
+    await library.load();
+    await library.continueAsGuest();
+    await library.add('https://example.com/a', title: '내보낼 글', note: '메모');
+    await library.addRecentSearch('비밀 검색어');
+    final bridge = ExportBridge();
+    await tester.pumpWidget(DamgobomApp(library: library, bridge: bridge));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('설정'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('link-apple')), findsOneWidget);
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('export-library')),
+      300,
+      scrollable: scrollable,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('export-library'))),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('export-library')));
+    await tester.pumpAndSettle();
+    expect(bridge.name, endsWith('.json'));
+    expect(bridge.text, contains('내보낼 글'));
+    expect(bridge.text, isNot(contains('비밀 검색어')));
+    expect(find.text('보관함을 내보냈어요.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('open-licenses')),
+      300,
+      scrollable: scrollable,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('open-licenses'))),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-licenses')));
+    await tester.pumpAndSettle();
+    expect(find.text('담고봄'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('unread banner scrolls to the library and filters unread', (
     tester,
   ) async {
@@ -321,9 +378,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final toggle = find.byType(Switch);
+    await tester.scrollUntilVisible(
+      toggle,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
     expect(toggle, findsOneWidget);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.text('문의하기'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -21,6 +21,11 @@ class PlatformBridge {
       supported ? channel.invokeMethod<String>('pageTitle', url) : null;
   Future<String?> youtubeTitle(String url) async =>
       supported ? channel.invokeMethod<String>('youtubeTitle', url) : null;
+  // Writes [text] to a temporary file and opens the iOS share sheet.
+  // Null when unsupported (web); otherwise whether the user completed it.
+  Future<bool?> shareFile(String name, String text) async => supported
+      ? channel.invokeMethod<bool>('shareFile', {'name': name, 'text': text})
+      : null;
   Future<bool> consumeReminderTap() async =>
       supported &&
       (await channel.invokeMethod<bool>('consumeReminderTap') ?? false);

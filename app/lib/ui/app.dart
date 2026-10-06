@@ -760,6 +760,39 @@ class _LibraryShellState extends State<LibraryShell>
     );
   }
 
+  Future<void> exportLibrary() async {
+    final now = DateTime.now();
+    final day =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    try {
+      final done = await widget.bridge.shareFile(
+        'damgobom-$day.json',
+        library.exportJson(),
+      );
+      if (!mounted) return;
+      if (done == null) {
+        notice(context, '내보내기는 iPhone 앱에서 할 수 있어요.');
+      } else if (done) {
+        notice(context, '보관함을 내보냈어요.');
+      }
+    } catch (_) {
+      if (mounted) notice(context, '보관함을 내보내지 못했어요. 다시 시도해 주세요.');
+    }
+  }
+
+  Future<void> openPage(String url) async {
+    try {
+      if (!await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
+        throw StateError('open');
+      }
+    } catch (_) {
+      if (mounted) notice(context, '페이지를 열지 못했어요.');
+    }
+  }
+
   Widget settings() => ListView(
     padding: const EdgeInsets.fromLTRB(24, 30, 24, 30),
     children: [
@@ -769,13 +802,97 @@ class _LibraryShellState extends State<LibraryShell>
       ),
       const SizedBox(height: 8),
       const Text('나만의 속도로 모으고 꺼내 보기', style: TextStyle(color: muted)),
+      const SizedBox(height: 24),
+      // Account. Only guests exist until Apple sign-in is built (D25).
+      // Planned: guests see only this card; signed-in users instead see their
+      // account plus the 로그아웃·계정 삭제 rows below (hidden for guests).
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.person_outline_rounded, size: 20, color: green),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '게스트로 이용 중',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: green,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Apple 계정으로 연동하기',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '지금은 보관함이 이 기기에만 저장돼요. 연동하면 기기를 바꾸거나 앱을 지워도 보관함을 이어서 쓸 수 있어요.',
+              style: TextStyle(color: muted, fontSize: 13, height: 1.7),
+            ),
+            const SizedBox(height: 16),
+            Pressable(
+              child: FilledButton.icon(
+                key: const Key('link-apple'),
+                onPressed: () => notice(context, 'Apple 계정 연동은 준비 중이에요.'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.black,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.apple, size: 22),
+                label: const Text('Apple로 연동하기'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const _SettingSection(
+        title: '계정',
+        rows: [
+          _SettingRow(
+            icon: Icons.logout_rounded,
+            title: '로그아웃',
+            subtitle: '계정을 연동한 뒤 사용할 수 있어요.',
+          ),
+          _SettingRow(
+            icon: Icons.person_remove_outlined,
+            title: '계정 삭제',
+            subtitle: '계정을 연동한 뒤 사용할 수 있어요.',
+          ),
+        ],
+      ),
+      const _SettingSection(
+        title: 'AI 요약',
+        rows: [
+          _SettingRow(
+            icon: Icons.verified_user_outlined,
+            title: 'AI 전송 동의',
+            subtitle: 'AI 요약을 연결한 뒤 설정할 수 있어요.',
+          ),
+          _SettingRow(
+            icon: Icons.confirmation_number_outlined,
+            title: '요약 이용권',
+            subtitle: '요금제가 정해지면 열려요.',
+          ),
+          _SettingRow(
+            icon: Icons.restore_rounded,
+            title: '구매 복원',
+            subtitle: '요금제가 정해지면 열려요.',
+          ),
+        ],
+      ),
       const SizedBox(height: 28),
+      const _SectionTitle('알림'),
       _Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Pill('다시 꺼내 보는 습관'),
-            const SizedBox(height: 14),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: const Text('주간 알림'),
@@ -814,37 +931,71 @@ class _LibraryShellState extends State<LibraryShell>
           ],
         ),
       ),
-      const SizedBox(height: 18),
-      _Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '체험판 안내',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      _SettingSection(
+        title: '보관함 데이터',
+        rows: [
+          _SettingRow(
+            key: const Key('export-library'),
+            icon: Icons.ios_share_rounded,
+            title: '보관함 내보내기',
+            subtitle: '링크·메모·요약·태그를 JSON 파일로 저장해요.',
+            onTap: exportLibrary,
+          ),
+          if (widget.bridge.supported)
+            _SettingRow(
+              icon: Icons.move_to_inbox_outlined,
+              title: '공유한 링크 다시 가져오기',
+              onTap: sync,
             ),
-            const SizedBox(height: 12),
-            const Text(
-              '링크와 메모는 이 기기에 저장돼요. 계정과 클라우드 백업은 아직 연결하지 않았어요.\n\n'
-              '외부 링크는 저장·검색·원문 열기를 사용할 수 있어요. 실제 AI 요약은 준비 중이며, 샘플에서 요약과 태그가 표시되는 흐름을 체험할 수 있어요.',
-              style: TextStyle(color: muted, height: 1.9, fontSize: 13),
+          _SettingRow(
+            icon: Icons.auto_awesome_outlined,
+            title: '샘플 자료 추가하기',
+            subtitle: '요약과 태그가 보이는 흐름을 체험해 보세요.',
+            onTap: () => run(library.addSamples, '없는 샘플을 보관함에 추가했어요.'),
+          ),
+        ],
+      ),
+      _SettingSection(
+        title: '정보·지원',
+        rows: [
+          const _SettingRow(
+            icon: Icons.description_outlined,
+            title: '이용약관',
+            subtitle: '준비 중이에요.',
+          ),
+          const _SettingRow(
+            icon: Icons.privacy_tip_outlined,
+            title: '개인정보 처리방침',
+            subtitle: '준비 중이에요.',
+          ),
+          _SettingRow(
+            icon: Icons.smart_display_outlined,
+            title: 'YouTube 서비스 약관',
+            onTap: () => openPage('https://www.youtube.com/t/terms'),
+            external: true,
+          ),
+          _SettingRow(
+            icon: Icons.policy_outlined,
+            title: 'Google 개인정보처리방침',
+            onTap: () => openPage('https://policies.google.com/privacy'),
+            external: true,
+          ),
+          _SettingRow(
+            key: const Key('open-licenses'),
+            icon: Icons.code_rounded,
+            title: '오픈소스 라이선스',
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: '담고봄',
+              applicationVersion: '0.1.0',
             ),
-            const SizedBox(height: 16),
-            Pressable(
-              child: OutlinedButton(
-                onPressed: () => run(library.addSamples, '없는 샘플을 보관함에 추가했어요.'),
-                child: const Text('샘플 자료 추가하기'),
-              ),
-            ),
-            if (widget.bridge.supported)
-              Pressable(
-                child: TextButton(
-                  onPressed: sync,
-                  child: const Text('공유한 링크 다시 가져오기'),
-                ),
-              ),
-          ],
-        ),
+          ),
+          const _SettingRow(
+            icon: Icons.mail_outline_rounded,
+            title: '문의하기',
+            subtitle: '문의 메일 주소를 정하면 연결돼요.',
+          ),
+        ],
       ),
       const SizedBox(height: 28),
       const Center(
@@ -855,6 +1006,131 @@ class _LibraryShellState extends State<LibraryShell>
       ),
     ],
   );
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: muted,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+// A titled white card of setting rows separated by thin lines.
+class _SettingSection extends StatelessWidget {
+  const _SettingSection({required this.title, required this.rows});
+  final String title;
+  final List<Widget> rows;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 28),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle(title),
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: line),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const Divider(height: 1, indent: 52),
+                rows[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// One setting. Without [onTap] the row is shown greyed out: the feature
+// arrives later (account, AI, pricing, documents) and the subtitle says when.
+class _SettingRow extends StatelessWidget {
+  const _SettingRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.external = false,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final bool external;
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final row = Padding(
+      padding: const EdgeInsets.fromLTRB(18, 15, 14, 15),
+      child: Row(
+        children: [
+          Icon(icon, size: 21, color: enabled ? ink : muted),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: enabled ? ink : muted,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle!,
+                    style: const TextStyle(fontSize: 12, color: muted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (enabled)
+            Icon(
+              external
+                  ? Icons.open_in_new_rounded
+                  : Icons.chevron_right_rounded,
+              size: external ? 17 : 20,
+              color: muted,
+            ),
+        ],
+      ),
+    );
+    return Semantics(
+      button: enabled,
+      enabled: enabled,
+      child: enabled
+          ? Pressable(
+              scale: .98,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: row,
+              ),
+            )
+          : Opacity(opacity: .6, child: row),
+    );
+  }
 }
 
 class _IntroCard extends StatelessWidget {
