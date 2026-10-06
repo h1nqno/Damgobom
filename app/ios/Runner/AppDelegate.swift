@@ -1,4 +1,5 @@
 import Flutter
+import LinkPresentation
 import UIKit
 import UserNotifications
 
@@ -38,12 +39,45 @@ import UserNotifications
                     let arguments = call.arguments as? [String: Any] ?? [:]
                     self.configureReminder(enabled: arguments["enabled"] as? Bool ?? false,
                         requestPermission: arguments["requestPermission"] as? Bool ?? false, result: result)
+                case "pageTitle":
+                    self.pageTitle(call.arguments as? String, result: result)
+                case "youtubeTitle":
+                    self.youtubeTitle(call.arguments as? String, result: result)
                 default: result(FlutterMethodNotImplemented)
                 }
             } catch {
                 result(FlutterError(code: "LOCAL_STORAGE", message: "기기 저장 내용을 처리하지 못했습니다.", details: nil))
             }
         }
+    }
+
+    // Web page title via LinkPresentation (handles redirects and encodings).
+    private func pageTitle(_ value: String?, result: @escaping FlutterResult) {
+        guard let value, let url = ShareInbox.validURL(value) else { return result(nil) }
+        let provider = LPMetadataProvider()
+        provider.timeout = 8
+        provider.shouldFetchSubresources = false
+        provider.startFetchingMetadata(for: url) { metadata, _ in
+            _ = provider // Keep the provider alive until it finishes.
+            DispatchQueue.main.async { result(metadata?.title) }
+        }
+    }
+
+    // YouTube title via the official oEmbed endpoint (no API key).
+    private func youtubeTitle(_ value: String?, result: @escaping FlutterResult) {
+        var components = URLComponents(string: "https://www.youtube.com/oembed")!
+        components.queryItems = [URLQueryItem(name: "url", value: value), URLQueryItem(name: "format", value: "json")]
+        guard value != nil, let url = components.url else { return result(nil) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            var title: String?
+            if (response as? HTTPURLResponse)?.statusCode == 200, let data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                title = json["title"] as? String
+            }
+            DispatchQueue.main.async { result(title) }
+        }.resume()
     }
 
     private func configureReminder(enabled: Bool, requestPermission: Bool, result: @escaping FlutterResult) {

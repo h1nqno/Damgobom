@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:damgobom/library.dart';
+import 'package:damgobom/platform_bridge.dart';
 import 'package:damgobom/ui/app.dart';
 
 import 'library_test.dart' show MemoryStore;
+
+class TitleBridge extends PlatformBridge {
+  const TitleBridge();
+  @override
+  Future<String?> pageTitle(String url) async => '찾은 페이지 제목';
+  @override
+  Future<String?> youtubeTitle(String url) async => '찾은 영상 제목';
+}
 
 void main() {
   Future<Library> launch(WidgetTester tester, {bool samples = false}) async {
@@ -112,6 +121,32 @@ void main() {
     expect(library.account, 'guest');
     expect(find.byKey(const Key('start-guest')), findsNothing);
     expect(find.byKey(const Key('add-link')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('links saved without a title get the page or video title', (
+    tester,
+  ) async {
+    final library = Library(MemoryStore());
+    await library.load();
+    await library.continueAsGuest();
+    await library.add('https://example.com/post');
+    await library.add('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    await library.add('https://example.com/mine', title: '내가 쓴 제목');
+    await tester.pumpWidget(
+      DamgobomApp(library: library, bridge: const TitleBridge()),
+    );
+    await tester.pumpAndSettle();
+    String shown(String path) =>
+        library.titleFor(library.links.firstWhere((e) => e.url.contains(path)));
+    expect(shown('/post'), '찾은 페이지 제목');
+    expect(shown('watch'), '찾은 영상 제목');
+    expect(shown('/mine'), '내가 쓴 제목');
+    await tester.scrollUntilVisible(
+      find.text('찾은 영상 제목'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('찾은 영상 제목'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('unread banner scrolls to the library and filters unread', (

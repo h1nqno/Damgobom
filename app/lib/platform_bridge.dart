@@ -16,6 +16,11 @@ class PlatformBridge {
 
   Future<void> acknowledge(String id) =>
       channel.invokeMethod('acknowledgeShare', id);
+  // Title lookups run on the device (D26). Null when unavailable or failed.
+  Future<String?> pageTitle(String url) async =>
+      supported ? channel.invokeMethod<String>('pageTitle', url) : null;
+  Future<String?> youtubeTitle(String url) async =>
+      supported ? channel.invokeMethod<String>('youtubeTitle', url) : null;
   Future<bool> consumeReminderTap() async =>
       supported &&
       (await channel.invokeMethod<bool>('consumeReminderTap') ?? false);

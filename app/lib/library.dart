@@ -70,6 +70,9 @@ class SavedLink {
   Sample? get sample => sampleFor(sampleKey);
   bool get isVideo => sample?.video ?? youtubeId(Uri.parse(url)) != null;
   bool get hasSummary => summary.isNotEmpty;
+  // add() stores the host when no title is given; only that fallback may be
+  // replaced by an automatically found title, never a user's title.
+  bool get hasFallbackTitle => title == Uri.parse(url).host;
   String get source => sample != null
       ? (isVideo ? '샘플 영상' : '샘플 아티클')
       : Uri.parse(url).host.replaceFirst('www.', '');
@@ -291,6 +294,38 @@ class Library extends ChangeNotifier {
   );
   Future<void> setReminder(bool value) =>
       _serialize(() => _commit(_links, value, _imported));
+  // Web page title found on the device; replaces only the host fallback.
+  Future<void> fillTitle(String id, String title) => _serialize(() async {
+    final value = title.trim();
+    final link = find(id);
+    if (value.isEmpty || link == null || !link.hasFallbackTitle) return;
+    await _commit(
+      [
+        for (final e in _links)
+          e.id == id
+              ? e.copyWith(
+                  title: value.length > 200 ? value.substring(0, 200) : value,
+                )
+              : e,
+      ],
+      _reminder,
+      _imported,
+    );
+  });
+
+  // YouTube titles come from YouTube's oEmbed API, whose policy forbids
+  // keeping API data beyond 30 days. They are display-only: held in memory,
+  // never written to storage, fetched again on the next launch.
+  final Map<String, String> _videoTitles = {};
+  void showVideoTitle(String id, String title) {
+    if (title.trim().isEmpty) return;
+    _videoTitles[id] = title.trim();
+    notifyListeners();
+  }
+
+  String titleFor(SavedLink link) =>
+      link.hasFallbackTitle ? _videoTitles[link.id] ?? link.title : link.title;
+
   Future<void> continueAsGuest() =>
       _serialize(() => _commit(_links, _reminder, _imported, 'guest'));
 }

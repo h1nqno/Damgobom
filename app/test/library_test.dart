@@ -194,6 +194,30 @@ void main() {
       expect(reloaded.links, hasLength(library.links.length));
     },
   );
+  test(
+    'auto titles replace only the host fallback, never a user title',
+    () async {
+      final web = (await library.add('https://example.com/a')).link!;
+      final mine = (await library.add(
+        'https://example.com/b',
+        title: '내 제목',
+      )).link!;
+      await library.fillTitle(web.id, '페이지 제목');
+      await library.fillTitle(mine.id, '페이지 제목');
+      await library.fillTitle(web.id, '다른 제목');
+      expect(library.find(web.id)!.title, '페이지 제목');
+      expect(library.find(mine.id)!.title, '내 제목');
+    },
+  );
+  test('YouTube titles are shown but never stored', () async {
+    final video = (await library.add('https://youtu.be/dQw4w9WgXcQ')).link!;
+    library.showVideoTitle(video.id, '영상 제목');
+    expect(library.titleFor(library.find(video.id)!), '영상 제목');
+    expect(storage.value, isNot(contains('영상 제목')));
+    final reloaded = Library(storage);
+    await reloaded.load();
+    expect(reloaded.titleFor(reloaded.find(video.id)!), 'youtu.be');
+  });
   test('share is acknowledged only after durable persistence', () async {
     final inbox = Inbox()
       ..records.add({'id': 'request-1', 'url': 'https://example.com/1'});

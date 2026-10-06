@@ -100,6 +100,7 @@ class _LibraryShellState extends State<LibraryShell>
       reveal();
       await sync();
       await refreshReminder();
+      unawaited(lookUpTitles());
     } catch (e) {
       if (mounted) setState(() => loadError = e);
       reveal();
@@ -147,7 +148,10 @@ class _LibraryShellState extends State<LibraryShell>
           filter = '미확인';
         });
       }
-      if (count > 0) notice(context, '공유한 링크 $count개를 보관함에 담았어요.');
+      if (count > 0) {
+        notice(context, '공유한 링크 $count개를 보관함에 담았어요.');
+        unawaited(lookUpTitles());
+      }
       await refreshReminder();
     } catch (_) {
       if (mounted) notice(context, '공유한 링크를 가져오지 못했어요. 설정에서 다시 가져올 수 있어요.');
@@ -215,6 +219,31 @@ class _LibraryShellState extends State<LibraryShell>
           ? '이미 담아 둔 링크예요. 기존 내용을 유지했어요.'
           : '보관함에 담았어요. 요약은 원하는 순간에 시작하세요.',
     );
+    if (!result.duplicate) unawaited(lookUpTitles());
+  }
+
+  // Fills in titles for links saved without one (D26): web pages get their
+  // page title stored; YouTube titles are display-only (see Library).
+  // Each link is tried once per app session; failures keep the host title.
+  final titleTried = <String>{};
+  Future<void> lookUpTitles() async {
+    final pending = library.links
+        .where((e) => e.sample == null && e.hasFallbackTitle)
+        .where((e) => titleTried.add(e.id))
+        .toList();
+    for (final link in pending) {
+      try {
+        if (link.isVideo) {
+          final title = await widget.bridge.youtubeTitle(link.url);
+          if (title != null) library.showVideoTitle(link.id, title);
+        } else {
+          final title = await widget.bridge.pageTitle(link.url);
+          if (title != null) await library.fillTitle(link.id, title);
+        }
+      } catch (_) {
+        // Lookup is best-effort; the host stays as the title.
+      }
+    }
   }
 
   void open(SavedLink link) {
@@ -405,7 +434,7 @@ class _LibraryShellState extends State<LibraryShell>
         _ => true,
       };
       final haystack = [
-        e.title,
+        library.titleFor(e),
         e.url,
         e.note,
         ...e.tags,
@@ -593,6 +622,7 @@ class _LibraryShellState extends State<LibraryShell>
                 padding: const EdgeInsets.only(bottom: 14),
                 child: _LinkCard(
                   link: entries[index],
+                  title: library.titleFor(entries[index]),
                   onTap: () => open(entries[index]),
                 ),
               ),
@@ -808,8 +838,13 @@ class _IntroCard extends StatelessWidget {
 }
 
 class _LinkCard extends StatelessWidget {
-  const _LinkCard({required this.link, required this.onTap});
+  const _LinkCard({
+    required this.link,
+    required this.title,
+    required this.onTap,
+  });
   final SavedLink link;
+  final String title;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Pressable(
@@ -854,7 +889,7 @@ class _LinkCard extends StatelessWidget {
               ),
               const SizedBox(height: 11),
               Text(
-                link.title,
+                title,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -1298,7 +1333,7 @@ class DetailPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         SelectableText(
-                          link.title,
+                          library.titleFor(link),
                           style: const TextStyle(
                             fontSize: 26,
                             fontWeight: FontWeight.w800,
